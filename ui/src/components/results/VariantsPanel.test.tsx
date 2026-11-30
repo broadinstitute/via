@@ -86,6 +86,35 @@ function renderPanel(
 describe("VariantsPanel", () => {
   afterEach(cleanup);
 
+  it("exports a TSV with small All of Us counts hidden, and says so on the button", async () => {
+    let exported: Blob | undefined;
+    const createObjectURL = vi.fn((blob: Blob) => {
+      exported = blob;
+      return "blob:export";
+    });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      renderPanel([IN_AOU_ONLY], [MATCHED]);
+      const button = screen.getByRole("button", { name: "Export TSV" });
+      expect(button).toHaveAccessibleDescription(/^Counts of 1 to 20 participants, .* are hidden in the file/);
+
+      fireEvent.click(button);
+      expect(click).toHaveBeenCalled();
+      const [header, line] = (await exported!.text()).trim().split("\n").map((text) => text.split("\t"));
+      const cell = (column: string) => line[header.indexOf(column)];
+      // MATCHED has 2 heterozygotes of 98 alleles: the counts, and the AF that would give them back, are hidden.
+      expect(cell("n_het")).toBe("≤20");
+      expect(cell("filtered_ac")).toBe("≤20");
+      expect(cell("filtered_af")).toBe("suppressed");
+      expect(cell("n_homalt")).toBe("0");
+      expect(cell("filtered_an")).toBe("98");
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("puts the cohort-wide and matched figures for a variant in one row, annotations last", () => {
     renderPanel([IN_AOU_ONLY], [MATCHED]);
 

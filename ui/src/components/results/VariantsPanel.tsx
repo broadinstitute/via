@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { flexRender, type SortingState } from "@tanstack/react-table";
 import {
@@ -15,12 +15,13 @@ import { mergeVariantRows, type MergedVariantRow } from "../../utils/comparison"
 import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
 import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
 import { describeAlternatives } from "../../utils/phenotypes";
+import { maskSmallCounts } from "../../utils/smallCounts";
 import { isParseableVariant } from "../../utils/variants";
 import { AOU_SUBPOP_CODES, GNOMAD_SUBPOP_CODES } from "../../utils/subpopulations";
 import Clickable from "../common/Clickable";
 import AllOfUs from "../common/AllOfUs";
 import InfoLabel from "../common/InfoLabel";
-import { ChevronRightIcon, CompareIcon, EyeOffIcon, SortIcon, UserIcon } from "../icons";
+import { ChevronRightIcon, CompareIcon, DownloadIcon, EyeOffIcon, SortIcon, UserIcon } from "../icons";
 import ClinvarBadge from "../elements/ClinvarBadge";
 import NotAvailable from "../elements/NotAvailable";
 import SubpopBadge from "../elements/SubpopBadge";
@@ -628,6 +629,41 @@ const TSV_HEADER = [
   "plof",
 ];
 
+const EXPORT_NOTE = (
+  <>
+    Counts of 1 to 20 participants will be obfuscated in the file, per the{" "}
+    <AllOfUs /> data dissemination policy.
+  </>
+);
+
+/** The table's Export TSV button, with a note on what the file hides. */
+function ExportButton({ onExport }: { onExport: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const descriptionId = useId();
+  const tooltip = useTooltip(ref, EXPORT_NOTE, "left");
+  return (
+    <>
+      <Clickable
+        ref={ref}
+        style={Style.buttons.primary}
+        hoverStyle={Style.buttons.primaryHover}
+        aria-describedby={descriptionId}
+        {...tooltip.anchorProps}
+        // A click exports; the note is for hover and focus.
+        onClick={onExport}
+      >
+        <DownloadIcon size={14} aria-hidden="true" />
+        Export TSV
+        {tooltip.bubble}
+      </Clickable>
+      {/* Outside the button, so it describes the button without becoming part of its name. */}
+      <span id={descriptionId} style={Style.elements.visuallyHidden}>
+        {EXPORT_NOTE}
+      </span>
+    </>
+  );
+}
+
 function downloadTsv(filename: string, contents: string) {
   const blob = new Blob([contents], { type: "text/tab-separated-values" });
   const url = URL.createObjectURL(blob);
@@ -1000,7 +1036,8 @@ export default function VariantsPanel({
   });
 
   function handleExport() {
-    const lines = rows.map((row) => rowToTsvValues(row).join("\t"));
+    // Small All of Us counts can't leave the workspace exactly; see utils/smallCounts.
+    const lines = rows.map((row) => maskSmallCounts(TSV_HEADER, rowToTsvValues(row)).join("\t"));
     downloadTsv("variant_results.tsv", [TSV_HEADER.join("\t"), ...lines].join("\n") + "\n");
   }
 
@@ -1025,9 +1062,7 @@ export default function VariantsPanel({
       headerRight={
         <div style={styles.headerRight}>
           <span style={styles.sub}>Showing {rows.length} results</span>
-          <Clickable style={Style.buttons.primary} hoverStyle={Style.buttons.primaryHover} onClick={handleExport}>
-            Export TSV
-          </Clickable>
+          <ExportButton onExport={handleExport} />
         </div>
       }
     >

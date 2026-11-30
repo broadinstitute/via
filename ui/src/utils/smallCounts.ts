@@ -1,0 +1,88 @@
+// The All of Us Data and Statistics Dissemination Policy (2020-04-27): "No participant count of 1
+// to 20 can be published or distributed directly (a count of 0 is permitted)", and "No data or
+// statistics can be reported that allow a participant count of 1 to 20 to be derived from other
+// reported cells or information ... This includes the use of percentages or other mathematical
+// formulas". The TSV export leaves the workspace, so its rows go through maskSmallCounts first.
+//
+// Three kinds of cell are hidden:
+// - A count of 1 to the limit, shown as "≤20" (or "≤40" for allele numbers; see below).
+// - A count that is above the limit but would let a hidden one be worked out from the others,
+//   shown as "suppressed": AC = 2 × homozygotes + heterozygotes, so if any of those three is
+//   hidden, all three are.
+// - A frequency or ratio computed from a hidden count (AF = AC / AN), also "suppressed".
+//
+// Only All of Us figures are masked; gnomAD's are public and stay exact.
+
+export const PARTICIPANT_LIMIT = 20;
+/** Every participant contributes two alleles, so an allele number of 40 or less is 20 or fewer people. */
+export const ALLELE_NUMBER_LIMIT = 2 * PARTICIPANT_LIMIT;
+export const SUPPRESSED = "suppressed";
+
+/** Each All of Us count column, and the largest value that must be hidden in it. */
+const COUNT_LIMITS: Readonly<Record<string, number>> = {
+  aou_max_subpop_ac: PARTICIPANT_LIMIT,
+  aou_max_subpop_an: ALLELE_NUMBER_LIMIT,
+  filtered_ac: PARTICIPANT_LIMIT,
+  filtered_an: ALLELE_NUMBER_LIMIT,
+  n_homalt: PARTICIPANT_LIMIT,
+  n_het: PARTICIPANT_LIMIT,
+  clinvar_plp_in_trans: PARTICIPANT_LIMIT,
+};
+
+/** Counts tied by a sum: any one of them can be worked out from the rest, so they hide together. */
+const LINKED_COUNTS: readonly (readonly string[])[] = [["filtered_ac", "n_het", "n_homalt"]];
+
+/** Columns computed from counts, and the counts each would reveal. */
+const DERIVED_FROM: Readonly<Record<string, readonly string[]>> = {
+  aou_max_subpop_af: ["aou_max_subpop_ac", "aou_max_subpop_an"],
+  filtered_af: ["filtered_ac", "filtered_an"],
+  // The matched AF over All of Us's cohort-wide AF, which is public, so it gives back the matched AF.
+  af_ratio: ["filtered_ac", "filtered_an"],
+};
+
+const isCount = (cell: string) => /^\d+$/.test(cell);
+const isNumeric = (cell: string) => /^\d+(\.\d+)?x?$/.test(cell);
+
+/**
+ * One TSV row with every disclosive All of Us figure hidden. `header` names the columns in the
+ * same order as `values`; cells that aren't figures (e.g. "n/a") are left alone.
+ */
+export function maskSmallCounts(header: readonly string[], values: readonly string[]): string[] {
+  if (header.length !== values.length) {
+    throw new Error(`TSV row has ${values.length} cells for ${header.length} columns`);
+  }
+  const cells = new Map(header.map((column, index) => [column, values[index]]));
+  const hidden = new Set<string>();
+
+  // 1. Small counts. Zero is allowed.
+  for (const [column, limit] of Object.entries(COUNT_LIMITS)) {
+    const cell = cells.get(column);
+    if (cell === undefined || !isCount(cell)) continue;
+    const count = Number(cell);
+    if (count >= 1 && count <= limit) {
+      cells.set(column, `≤${limit}`);
+      hidden.add(column);
+    }
+  }
+
+  // 2. Counts that would give a hidden one back. A zero stays: it can't reveal anything the
+  //    hidden counts don't already cover.
+  for (const group of LINKED_COUNTS) {
+    if (!group.some((column) => hidden.has(column))) continue;
+    for (const column of group) {
+      const cell = cells.get(column);
+      if (hidden.has(column) || cell === undefined || !isCount(cell) || cell === "0") continue;
+      cells.set(column, SUPPRESSED);
+      hidden.add(column);
+    }
+  }
+
+  // 3. Figures computed from a hidden count.
+  for (const [column, sources] of Object.entries(DERIVED_FROM)) {
+    const cell = cells.get(column);
+    if (cell === undefined || !isNumeric(cell)) continue;
+    if (sources.some((source) => hidden.has(source))) cells.set(column, SUPPRESSED);
+  }
+
+  return header.map((column) => cells.get(column)!);
+}

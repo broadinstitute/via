@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+import { maskSmallCounts } from "./smallCounts";
+
+const HEADER = [
+  "variant",
+  "aou_max_subpop_af",
+  "aou_max_subpop_ac",
+  "aou_max_subpop_an",
+  "gnomad_max_subpop_ac",
+  "gnomad_max_subpop_an",
+  "filtered_ac",
+  "filtered_an",
+  "filtered_af",
+  "n_homalt",
+  "n_het",
+  "clinvar_plp_in_trans",
+  "af_ratio",
+  "clinvar_stars",
+];
+
+/** A row with every figure large enough to show, overridden by `cells`. */
+function row(cells: Record<string, string> = {}): string[] {
+  const base: Record<string, string> = {
+    variant: "1-1-A-G",
+    aou_max_subpop_af: "0.012000",
+    aou_max_subpop_ac: "24",
+    aou_max_subpop_an: "2000",
+    gnomad_max_subpop_ac: "5",
+    gnomad_max_subpop_an: "30",
+    filtered_ac: "72", // 2 × 21 homozygotes + 30 heterozygotes
+    filtered_an: "1000",
+    filtered_af: "0.0720",
+    n_homalt: "21",
+    n_het: "30",
+    clinvar_plp_in_trans: "25",
+    af_ratio: "4.2x",
+    clinvar_stars: "1",
+  };
+  return HEADER.map((column) => cells[column] ?? base[column]);
+}
+
+/** The masked row as a column → cell map, for readable assertions. */
+function masked(cells: Record<string, string> = {}): Record<string, string> {
+  const values = maskSmallCounts(HEADER, row(cells));
+  return Object.fromEntries(HEADER.map((column, index) => [column, values[index]]));
+}
+
+describe("maskSmallCounts", () => {
+  it("leaves a row with no small counts unchanged", () => {
+    expect(maskSmallCounts(HEADER, row())).toEqual(row());
+  });
+
+  it("hides participant counts of 1 to 20, including 20, as ≤20", () => {
+    expect(masked({ clinvar_plp_in_trans: "1" }).clinvar_plp_in_trans).toBe("≤20");
+    expect(masked({ clinvar_plp_in_trans: "20" }).clinvar_plp_in_trans).toBe("≤20");
+    expect(masked({ clinvar_plp_in_trans: "21" }).clinvar_plp_in_trans).toBe("21");
+  });
+
+  it("shows zero, which the policy allows", () => {
+    expect(masked({ clinvar_plp_in_trans: "0" }).clinvar_plp_in_trans).toBe("0");
+    expect(masked({ aou_max_subpop_ac: "0", aou_max_subpop_af: "0.000000" })).toMatchObject({
+      aou_max_subpop_ac: "0",
+      aou_max_subpop_af: "0.000000",
+    });
+  });
+
+  it("hides allele numbers up to 40, since that's 20 or fewer people", () => {
+    expect(masked({ aou_max_subpop_an: "40" }).aou_max_subpop_an).toBe("≤40");
+    expect(masked({ aou_max_subpop_an: "41" }).aou_max_subpop_an).toBe("41");
+  });
+
+  it("hides an AF computed from a hidden AC or AN, but not one from public gnomAD figures", () => {
+    expect(masked({ aou_max_subpop_ac: "3" })).toMatchObject({ aou_max_subpop_ac: "≤20", aou_max_subpop_af: "suppressed" });
+    expect(masked({ aou_max_subpop_an: "30" })).toMatchObject({ aou_max_subpop_an: "≤40", aou_max_subpop_af: "suppressed" });
+    expect(masked()).toMatchObject({ gnomad_max_subpop_ac: "5", gnomad_max_subpop_an: "30" });
+  });
+
+  it("hides the matched AF and the AF ratio when the matched AC or AN is hidden", () => {
+    expect(masked({ filtered_an: "36" })).toMatchObject({
+      filtered_an: "≤40",
+      filtered_af: "suppressed",
+      af_ratio: "suppressed",
+    });
+  });
+
+  it("hides AC, het and hom together when any one is small, so none can be worked out", () => {
+    // 2 × 3 + 30 = 36: the small hom count would follow from AC and het.
+    expect(masked({ n_homalt: "3", n_het: "30", filtered_ac: "36" })).toMatchObject({
+      n_homalt: "≤20",
+      n_het: "suppressed",
+      filtered_ac: "suppressed",
+      filtered_af: "suppressed",
+      af_ratio: "suppressed",
+    });
+  });
+
+  it("keeps a zero in a linked group showing", () => {
+    expect(masked({ n_homalt: "0", n_het: "7", filtered_ac: "7" })).toMatchObject({
+      n_homalt: "0",
+      n_het: "≤20",
+      filtered_ac: "≤20",
+    });
+  });
+
+  it("leaves n/a and non-count columns alone", () => {
+    expect(masked({ filtered_ac: "n/a", filtered_an: "n/a", filtered_af: "n/a", n_homalt: "n/a", n_het: "n/a", af_ratio: "n/a" }))
+      .toMatchObject({ filtered_ac: "n/a", filtered_af: "n/a", af_ratio: "n/a", clinvar_stars: "1" });
+  });
+
+  it("refuses a row that doesn't match the header", () => {
+    expect(() => maskSmallCounts(HEADER, ["1-1-A-G"])).toThrow("1 cells for 14 columns");
+  });
+});
