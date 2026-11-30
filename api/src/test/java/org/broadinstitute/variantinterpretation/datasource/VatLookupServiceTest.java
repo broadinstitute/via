@@ -33,7 +33,8 @@ class VatLookupServiceTest {
       new BigQueryProperties("billing", "vat-project", "vat_dataset", "vat_v9", "cdr-project.cdr");
 
   private static final List<String> REPEATED_COLUMNS =
-      List.of("consequence", "clinvar_classification", "clinvar_phenotype", "clinvar_rcv_num_stars");
+      List.of(
+          "consequence", "clinvar_classification", "clinvar_phenotype", "clinvar_rcv_num_stars", "LoF_filter", "LoF_flags");
 
   /** Every column the service selects, so a row built here has the shape a real result has. */
   private static final List<String> COLUMNS = columns();
@@ -57,7 +58,9 @@ class VatLookupServiceTest {
             "splice_ai_acceptor_loss_score",
             "splice_ai_donor_gain_score",
             "splice_ai_donor_loss_score",
-            "LoF"));
+            "LoF",
+            "LoF_filter",
+            "LoF_flags"));
     return names;
   }
 
@@ -194,7 +197,8 @@ class VatLookupServiceTest {
                 "splice_ai_acceptor_loss_score", null,
                 "splice_ai_donor_gain_score", 0.62,
                 "splice_ai_donor_loss_score", 0.2,
-                "LoF", "HC"));
+                "LoF", "HC",
+                "LoF_flags", List.of("SINGLE_EXON")));
 
     assertThat(variant.getVariant()).isEqualTo("14-23424218-G-A");
     assertThat(variant.getAnnotated()).isTrue();
@@ -253,6 +257,8 @@ class VatLookupServiceTest {
     // SpliceAI's headline is the max of the four deltas, nulls skipped.
     assertThat(variant.getSpliceAi().orElse(null)).isEqualByComparingTo("0.62");
     assertThat(variant.getPlof().orElse(null)).isEqualTo(CohortVariant.PlofEnum.HC);
+    assertThat(variant.getPlofFilters()).isEmpty();
+    assertThat(variant.getPlofFlags()).containsExactly("SINGLE_EXON");
   }
 
   /** A row with nothing but a vid is still an annotated variant; every figure is null, not zero. */
@@ -278,6 +284,8 @@ class VatLookupServiceTest {
     assertThat(variant.getClinvarLastUpdated().orElse(null)).isNull();
     assertThat(variant.getSpliceAi().orElse(null)).isNull();
     assertThat(variant.getPlof().orElse(null)).isNull();
+    assertThat(variant.getPlofFilters()).isEmpty();
+    assertThat(variant.getPlofFlags()).isEmpty();
   }
 
   /**
@@ -320,6 +328,25 @@ class VatLookupServiceTest {
   void plof_keepsOnlyHighAndLowConfidenceCalls() {
     assertThat(lookupOne(row("1-1-A-G", "LoF", "LC")).getPlof().orElse(null)).isEqualTo(CohortVariant.PlofEnum.LC);
     assertThat(lookupOne(row("1-1-A-G", "LoF", "OS")).getPlof().orElse(null)).isNull();
+  }
+
+  /** The filters and flags come through as listed, but only beside a call the UI shows. */
+  @Test
+  void plof_carriesFiltersAndFlagsOnlyWithACall() {
+    CohortVariant lowConfidence =
+        lookupOne(
+            row(
+                "1-1-A-G",
+                "LoF", "LC",
+                "LoF_filter", List.of("END_TRUNC", "INCOMPLETE_CDS"),
+                "LoF_flags", List.of("PHYLOCSF_WEAK")));
+    assertThat(lowConfidence.getPlofFilters()).containsExactly("END_TRUNC", "INCOMPLETE_CDS");
+    assertThat(lowConfidence.getPlofFlags()).containsExactly("PHYLOCSF_WEAK");
+
+    CohortVariant otherSplice =
+        lookupOne(row("1-1-A-G", "LoF", "OS", "LoF_filter", List.of("NON_CAN_SPLICE"), "LoF_flags", List.of("NAGNAG_SITE")));
+    assertThat(otherSplice.getPlofFilters()).isEmpty();
+    assertThat(otherSplice.getPlofFlags()).isEmpty();
   }
 
   /** The highest rating wins even when a null RCV comes first; all-null is no rating. */

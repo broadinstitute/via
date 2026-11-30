@@ -37,6 +37,8 @@ const IN_AOU_ONLY: AnnotatedCohortVariant = {
   clinvarLastUpdated: null,
   spliceAi: 0.042,
   plof: null,
+  plofFilters: [],
+  plofFlags: [],
 };
 
 const NOT_IN_AOU: CohortVariantRow = { annotated: false, variant: "7-55181378-G-A" };

@@ -739,6 +739,20 @@ components:
             or "LC" (low confidence). Null means either "not scored by
             LOFTEE" (when annotated) or n/a (when not annotated).
           enum: [HC, LC]
+        plofFilters:
+          type: array
+          items:
+            type: string
+          description: >-
+            LOFTEE's filter codes (e.g. END_TRUNC, INCOMPLETE_CDS): why a call
+            is low confidence. Empty when plof is null.
+        plofFlags:
+          type: array
+          items:
+            type: string
+          description: >-
+            LOFTEE's flag codes (e.g. SINGLE_EXON, PHYLOCSF_WEAK): caveats that
+            don't change the call. Empty when plof is null.
     FilteredVariant:
       type: object
       required:

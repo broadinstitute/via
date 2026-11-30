@@ -41,6 +41,8 @@ const ANNOTATED: AnnotatedCohortVariant = {
   clinvarLastUpdated: null,
   spliceAi: 0.02,
   plof: null,
+  plofFilters: [],
+  plofFlags: [],
 };
 
 const MATCHED: FilteredVariantRow = {

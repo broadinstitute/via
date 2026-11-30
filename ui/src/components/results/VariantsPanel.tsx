@@ -22,6 +22,7 @@ import AllOfUs from "../common/AllOfUs";
 import InfoLabel from "../common/InfoLabel";
 import { ChevronRightIcon, CompareIcon, EyeOffIcon, SortIcon, UserIcon } from "../icons";
 import ClinvarBadge from "../elements/ClinvarBadge";
+import PlofBadge from "../elements/PlofBadge";
 import NotAvailable from "../elements/NotAvailable";
 import SubpopBadge from "../elements/SubpopBadge";
 import ChrYUnsupported from "./ChrYUnsupported";
@@ -233,22 +234,6 @@ const styles = {
     display: "inline-block",
     position: "sticky",
     right: 10,
-  },
-  plofBadge: {
-    display: "inline-block",
-    width: 28,
-    textAlign: "center",
-    padding: "0 4px",
-    border: `1px solid ${colors.borderStrong}`,
-    borderRadius: 4,
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: 600,
-  },
-  plofHc: {
-    borderColor: colors.textPrimary,
-    color: colors.textPrimary,
-    fontWeight: 700,
   },
   plofNa: {
     color: colors.textMuted,
@@ -919,11 +904,7 @@ export default function VariantsPanel({
                   </span>
                 );
               }
-              return (
-                <span style={{ ...styles.plofBadge, ...(cohort.plof === "HC" ? styles.plofHc : undefined) }}>
-                  {cohort.plof}
-                </span>
-              );
+              return <PlofBadge call={cohort.plof} filters={cohort.plofFilters} flags={cohort.plofFlags} />;
             },
             sortUndefined: "last",
           }),

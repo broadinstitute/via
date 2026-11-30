@@ -1,0 +1,56 @@
+// Plain-language readings of LOFTEE's filter and flag codes, for the pLOF tooltip. A filter is
+// why LOFTEE downgraded a call to low confidence; a flag is a caveat that leaves the call as it
+// is. Codes not listed here (LOFTEE adds some between versions) are shown as the raw code.
+
+export type PlofCall = "HC" | "LC";
+
+const FILTERS: Record<string, string> = {
+  END_TRUNC: "Near the end of the coding sequence, so the shortened protein may keep its function.",
+  INCOMPLETE_CDS: "The transcript's coding sequence has an undefined start or end.",
+  EXON_INTRON_UNDEF: "The exon and intron boundaries around the variant can't be determined.",
+  SMALL_INTRON: "Next to an unusually small intron, which may not be spliced normally.",
+  NON_CAN_SPLICE: "At a non-canonical splice site.",
+  ANC_ALLELE: "The alternate allele is the ancestral one, so the variant may restore the ancestral state.",
+  "3UTR_SPLICE": "A splice variant in the 3' UTR.",
+  "5UTR_SPLICE": "A splice variant in the 5' UTR.",
+  NON_DONOR_DISRUPTING: "Predicted not to disrupt the splice donor site.",
+  NON_ACCEPTOR_DISRUPTING: "Predicted not to disrupt the splice acceptor site.",
+  RESCUE_DONOR: "A nearby donor site may rescue splicing.",
+  RESCUE_ACCEPTOR: "A nearby acceptor site may rescue splicing.",
+  GC_TO_GT_DONOR: "Changes a GC donor to the canonical GT, which likely keeps splicing intact.",
+};
+
+const FLAGS: Record<string, string> = {
+  SINGLE_EXON: "Single-exon transcript, so nonsense-mediated decay doesn't apply.",
+  NAGNAG_SITE: "In a NAGNAG acceptor motif,Ca where a neighbouring site may rescue splicing.",
+  PHYLOCSF_WEAK: "The exon is weakly conserved across species.",
+  PHYLOCSF_UNLIKELY_ORF: "The exon is unlikely to be protein-coding.",
+  PHYLOCSF_TOO_SHORT: "The exon is too short to judge its conservation.",
+  NON_CAN_SPLICE_SURR: "The exon is flanked by non-canonical splice sites.",
+};
+
+const describe = (codes: string[], readings: Record<string, string>) =>
+  codes.map((code) => `• ${readings[code] ?? code}`);
+
+/** The call in words: "High-confidence loss of function". */
+export function plofCallLabel(call: PlofCall): string {
+  return `${call === "HC" ? "High" : "Low"}-confidence loss of function`;
+}
+
+/**
+ * The pLOF tooltip: the call, then why it's low confidence and any caveats, one bullet per code,
+ * as lines for the app's tooltip (which keeps line breaks).
+ */
+export function plofTooltip(call: PlofCall, filters: string[], flags: string[]): string {
+  const sections = [`${plofCallLabel(call)} (LOFTEE)`];
+  if (filters.length > 0) {
+    sections.push(["Why low confidence:", ...describe(filters, FILTERS)].join("\n"));
+  }
+  if (flags.length > 0) {
+    sections.push([flags.length === 1 ? "Caveat:" : "Caveats:", ...describe(flags, FLAGS)].join("\n"));
+  }
+  if (filters.length === 0 && flags.length === 0) {
+    sections.push("No caveats flagged.");
+  }
+  return sections.join("\n\n");
+}
