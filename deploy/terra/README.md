@@ -1,7 +1,7 @@
 # deploy/terra
 
 Running VIA in community Terra, on a [Leonardo](https://github.com/DataBiosphere/leonardo) GCE
-runtime. Leonardo treats the image as RStudio, so Terra UI opens it like any RStudio runtime.
+runtime. The image is built on a Terra-maintained base image, so Terra UI can open it.
 
 Status: tested in Terra prod.
 
@@ -12,8 +12,8 @@ Workbench-only.
 ## How it works
 
 Leonardo decides what a runtime image is only by checking for a `JUPYTER_HOME` or `RSTUDIO_HOME`
-environment variable. An image that meets Leonardo's "RStudio contract" runs on a GCE runtime as if
-it were RStudio, and is served at `/proxy/{project}/{runtime}/rstudio/`. The proxy on the VM strips
+environment variable. An image that meets Leonardo's runtime contract runs on a GCE runtime and is
+served at `/proxy/{project}/{runtime}/rstudio/`. The proxy on the VM strips
 that prefix, so VIA sees plain `/` and `/api/...`.
 
 `Dockerfile` here wraps the normal VIA image to meet that contract. Leonardo runs `/init` in the
@@ -27,7 +27,8 @@ the jar on port 8001.
   (UID 1001) users, and the folders Leonardo's init script touches. `BASE` defaults to a stand-in
   built on `eclipse-temurin:21-jre-noble`; once Terra publishes `terra-app`, pass it as `BASE` and
   the contract steps are skipped.
-- `init` - what Leonardo calls; runs `app-start.sh` as `rstudio`.
+- `init` - what Leonardo calls; runs `app-start.sh` as `rstudio`. Only used with the stand-in base;
+  `terra-app` ships an equivalent `/init`, which the Dockerfile leaves in place.
 - `app-start.sh` - sets `WORKBENCH_USER_EMAIL` from `OWNER_EMAIL` and starts the jar on `$APP_PORT`
   (8001). It does not use `entrypoint.sh`, so `SKIP_WORKBENCH_WAIT` is not needed.
 
@@ -41,6 +42,10 @@ images go to GHCR.
 `.github/workflows/docker-build-push.yml` builds the regular image, then builds `Dockerfile` on top
 of it and pushes both to GHCR: `ghcr.io/broadinstitute/via` and `ghcr.io/broadinstitute/via-terra`,
 each tagged `:<sha>` plus `:latest` (pushes to `main`) or `:branch-<name>` (manual runs).
+
+`via-terra` is built on the Terra base image named by `TERRA_BASE_IMAGE` in the workflow. To try a
+different one, run the workflow by hand and set the `terra_base` input (or
+`gh workflow run docker-build-push.yml --ref <branch> -f terra_base=<image>`).
 
 To test a branch: push it, then run the workflow by hand (Actions > Build and push Docker image >
 Run workflow, pick the branch; or `gh workflow run docker-build-push.yml --ref <branch>`). Use the
@@ -111,16 +116,15 @@ POST /api/google/v1/runtimes/{googleProject}/{runtimeName}
 }
 ```
 
-When the status is `RUNNING`, open it from Terra UI, which opens a GCE runtime as RStudio, so there
-is nothing to supply by hand. The app is served at
+When the status is `RUNNING`, open it from Terra UI; there is nothing to supply by hand. The app is served at
 `https://<leonardo-host>/proxy/<googleProject>/<runtimeName>/rstudio/`.
 
 Limits:
 
-- Terra UI and Leonardo metrics show the runtime as "RStudio".
-- Terra UI allows one runtime per user per workspace, so a VIA runtime blocks Jupyter and RStudio in
-  that workspace.
-- Terra UI lets users enter a custom image for RStudio, so the runtime can be created from the UI
+- Terra UI and Leonardo metrics label the runtime by its tool type, not as VIA.
+- Terra UI allows one runtime per user per workspace, so a VIA runtime blocks other
+  runtimes in that workspace.
+- Terra UI lets users enter a custom image, so the runtime can be created from the UI
   with `ghcr.io/broadinstitute/via-terra:<sha>`.
 - It depends on Leonardo's current init scripts; a change there could break the contract.
 
@@ -144,7 +148,7 @@ Limits:
 
 ## Testing a deployment
 
-Open the runtime from Terra UI, as for RStudio. Terra UI provides the Leonardo login and referer, so
+Open the runtime from Terra UI. Terra UI provides the Leonardo login and referer, so
 no token or header setup is needed.
 
 1. **The app loads.** In devtools, assets should come from `.../rstudio/assets/...` and API calls go

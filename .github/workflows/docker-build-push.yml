@@ -24,6 +24,10 @@ on:
         description: "Branch to build and push. Leave empty to use the branch selected in Run workflow."
         required: false
         type: string
+      terra_base:
+        description: "Base image for the Terra runtime image (via-terra). Leave empty for the default in TERRA_BASE_IMAGE."
+        required: false
+        type: string
 
 env:
   REGISTRY: us-central1-docker.pkg.dev
@@ -38,6 +42,9 @@ env:
   # The Terra GCE-runtime variant (deploy/terra/Dockerfile), built on top of the image above. Also
   # needs to be made public once.
   GHCR_TERRA_IMAGE_REF: ghcr.io/broadinstitute/via-terra
+  # Base image for via-terra: the Terra-maintained image that provides the runtime contract. A
+  # manual run can override it with the terra_base input.
+  TERRA_BASE_IMAGE: us.gcr.io/broad-dsp-gcr-public/terra-app:test-ctm-749-f79704c
 
 jobs:
   build:
@@ -143,6 +150,7 @@ jobs:
           outputs: type=registry,oci-mediatypes=false
           build-args: |
             VIA_IMAGE=${{ env.GHCR_IMAGE_REF }}:${{ steps.meta.outputs.sha }}
+            BASE=${{ inputs.terra_base || env.TERRA_BASE_IMAGE }}
           tags: |
             ${{ env.GHCR_TERRA_IMAGE_REF }}:${{ steps.meta.outputs.sha }}
             ${{ env.GHCR_TERRA_IMAGE_REF }}:${{ steps.meta.outputs.moving_tag }}
