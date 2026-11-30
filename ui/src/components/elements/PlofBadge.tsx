@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import colors from "../../libs/colors";
 import * as Style from "../../libs/style";
@@ -16,7 +16,6 @@ const styles = {
     color: colors.textSecondary,
     fontSize: 11,
     fontWeight: 600,
-    cursor: "help",
     outline: "none",
   },
   high: {
@@ -32,16 +31,41 @@ interface PlofBadgeProps {
   filters: string[];
   /** LOFTEE's flag codes: caveats that don't change the call. */
   flags: string[];
+  /**
+   * Show the tooltip while the pointer is anywhere over the table cell holding the badge, not only
+   * over the badge itself. Keyboard focus and clicks still belong to the badge.
+   */
+  hoverCell?: boolean;
 }
 
 /**
  * LOFTEE's call as a small square badge, with the app's tooltip explaining it on hover or focus:
  * why a call is low confidence, and any caveats on it.
  */
-export default function PlofBadge({ call, filters, flags }: PlofBadgeProps) {
+export default function PlofBadge({ call, filters, flags, hoverCell = false }: PlofBadgeProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const text = plofTooltip(call, filters, flags);
   const tooltip = useTooltip(ref, text, "left");
+  const { onMouseEnter, onMouseLeave, ...badgeProps } = tooltip.anchorProps;
+
+  // The hover handlers read the tooltip's current state, so the cell's listeners call whichever
+  // pair this render made, rather than being re-added on every render.
+  const hoverHandlers = useRef({ onMouseEnter, onMouseLeave });
+  useLayoutEffect(() => {
+    hoverHandlers.current = { onMouseEnter, onMouseLeave };
+  });
+  useEffect(() => {
+    const cell = hoverCell ? ref.current?.closest("td") : null;
+    if (!cell) return;
+    const enter = () => hoverHandlers.current.onMouseEnter();
+    const leave = () => hoverHandlers.current.onMouseLeave();
+    cell.addEventListener("mouseenter", enter);
+    cell.addEventListener("mouseleave", leave);
+    return () => {
+      cell.removeEventListener("mouseenter", enter);
+      cell.removeEventListener("mouseleave", leave);
+    };
+  }, [hoverCell]);
 
   return (
     <span
@@ -56,7 +80,7 @@ export default function PlofBadge({ call, filters, flags }: PlofBadgeProps) {
         ...(call === "HC" ? styles.high : undefined),
         ...(tooltip.keyboardFocused ? Style.elements.tooltipIconFocusRing : undefined),
       }}
-      {...tooltip.anchorProps}
+      {...(hoverCell ? badgeProps : tooltip.anchorProps)}
     >
       <span aria-hidden="true">{call}</span>
       {tooltip.bubble}

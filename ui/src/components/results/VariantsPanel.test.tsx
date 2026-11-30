@@ -88,6 +88,31 @@ function renderPanel(
 describe("VariantsPanel", () => {
   afterEach(cleanup);
 
+  it("marks a ClinVar or pLOF cell whose badge carries a caveat, and no other", () => {
+    const caveats: AnnotatedCohortVariant = {
+      ...IN_AOU_ONLY,
+      variant: "1-55063542-C-A",
+      clinvarHasConflicts: true,
+      plof: "HC",
+      plofFlags: ["PHYLOCSF_WEAK"],
+    };
+    const lowConfidence: AnnotatedCohortVariant = { ...IN_AOU_ONLY, variant: "1-5086253-A-T", plof: "LC", plofFilters: ["ANC_ALLELE"] };
+    const clean: AnnotatedCohortVariant = { ...IN_AOU_ONLY, variant: "1-498083-TGATCAA-T", plof: "HC" };
+    renderPanel([caveats, lowConfidence, clean], []);
+
+    const markedCells = (variant: string) =>
+      Array.from(screen.getByText(variant).closest("tr")!.querySelectorAll("[data-cell-note]")).map(
+        (marker) => marker.closest("td")!,
+      );
+    const caveatRow = screen.getByText("1-55063542-C-A").closest("tr")!;
+    expect(markedCells("1-55063542-C-A")).toEqual([
+      within(caveatRow).getByRole("link", { name: /^ClinVar: Pathogenic/ }).closest("td"),
+      within(caveatRow).getByText("HC").closest("td"),
+    ]);
+    expect(markedCells("1-5086253-A-T")).toHaveLength(1);
+    expect(markedCells("1-498083-TGATCAA-T")).toEqual([]);
+  });
+
   it("puts the cohort-wide and matched figures for a variant in one row, annotations last", () => {
     renderPanel([IN_AOU_ONLY], [MATCHED]);
 

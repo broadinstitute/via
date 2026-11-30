@@ -32,6 +32,18 @@ import { useTooltip } from "../common/useTooltip";
 import PopulationFrequencyTable from "./PopulationFrequencyTable";
 import ResultsPanel from "./ResultsPanel";
 
+/**
+ * Whether this cell's badge says more than it shows: conflicting ClinVar submissions, or a LOFTEE
+ * call with a reason it's low confidence or a caveat. Such cells get a corner marker.
+ */
+function hasCellNote(columnId: string, row: MergedVariantRow): boolean {
+  const { cohort } = row;
+  if (!cohort.annotated) return false;
+  if (columnId === "clinvar") return cohort.clinvarSignificance !== null && cohort.clinvarHasConflicts;
+  if (columnId === "plof") return cohort.plof !== null && (cohort.plofFilters.length > 0 || cohort.plofFlags.length > 0);
+  return false;
+}
+
 /** The loading placeholder's height, roughly what a dozen rows of the loaded table take. */
 export const VARIANTS_TABLE_MIN_HEIGHT = 431;
 
@@ -238,6 +250,22 @@ const styles = {
   plofNa: {
     color: colors.textMuted,
     cursor: "help",
+  },
+  // A cell whose badge carries a caveat (see hasCellNote) gets a small triangle in its top-right
+  // corner, the spreadsheet convention for "this cell has a note". It's only a cue: the badge's
+  // own tooltip holds the note, and its label reads it to screen readers.
+  noteCell: {
+    position: "relative",
+  },
+  noteMarker: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    width: 0,
+    height: 0,
+    borderTop: `7px solid ${colors.textPrimary}`,
+    borderLeft: "7px solid transparent",
+    pointerEvents: "none",
   },
   // An expanded row and its detail read as one unit: they share the detail's fill, the rule
   // between them is dropped, and one accent bar runs down the left of both.
@@ -904,7 +932,7 @@ export default function VariantsPanel({
                   </span>
                 );
               }
-              return <PlofBadge call={cohort.plof} filters={cohort.plofFilters} flags={cohort.plofFlags} />;
+              return <PlofBadge call={cohort.plof} filters={cohort.plofFilters} flags={cohort.plofFlags} hoverCell />;
             },
             sortUndefined: "last",
           }),
@@ -1194,9 +1222,15 @@ export default function VariantsPanel({
                             </td>
                           );
                         }
+                        const note = hasCellNote(cell.column.id, row.original);
                         return (
-                          <td key={cell.id} style={{ ...cellStyle, ...pinnedStyle(cell.column.id) }}>
+                          <td
+                            key={cell.id}
+                            // A pinned cell is already positioned (sticky), which the marker needs.
+                            style={{ ...cellStyle, ...(note ? styles.noteCell : undefined), ...pinnedStyle(cell.column.id) }}
+                          >
                             {cell.column.id === LAST_PINNED_COLUMN_ID && seam}
+                            {note && <span aria-hidden="true" data-cell-note style={styles.noteMarker} />}
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </td>
                         );

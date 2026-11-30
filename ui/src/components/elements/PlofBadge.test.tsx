@@ -27,4 +27,25 @@ describe("PlofBadge", () => {
     expect(bubble).toHaveTextContent(/Near the end of the coding sequence/);
     expect(bubble).toHaveTextContent(/Single-exon transcript/);
   });
+
+  it("shows the tooltip anywhere over its table cell when asked, and hides it on leaving the cell", async () => {
+    render(
+      <table>
+        <tbody>
+          <tr>
+            <td data-testid="cell">
+              <PlofBadge call="LC" filters={["END_TRUNC"]} flags={[]} hoverCell />
+            </td>
+          </tr>
+        </tbody>
+      </table>,
+    );
+    const cell = screen.getByTestId("cell");
+
+    fireEvent.mouseEnter(cell);
+    expect(await screen.findByTestId("infoTooltip")).toHaveTextContent(/Near the end of the coding sequence/);
+
+    fireEvent.mouseLeave(cell);
+    expect(screen.queryByTestId("infoTooltip")).not.toBeInTheDocument();
+  });
 });

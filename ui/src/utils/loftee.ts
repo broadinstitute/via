@@ -22,7 +22,7 @@ const FILTERS: Record<string, string> = {
 
 const FLAGS: Record<string, string> = {
   SINGLE_EXON: "Single-exon transcript, so nonsense-mediated decay doesn't apply.",
-  NAGNAG_SITE: "In a NAGNAG acceptor motif,Ca where a neighbouring site may rescue splicing.",
+  NAGNAG_SITE: "In a NAGNAG acceptor motif, where a neighboring site may rescue splicing.",
   PHYLOCSF_WEAK: "The exon is weakly conserved across species.",
   PHYLOCSF_UNLIKELY_ORF: "The exon is unlikely to be protein-coding.",
   PHYLOCSF_TOO_SHORT: "The exon is too short to judge its conservation.",
