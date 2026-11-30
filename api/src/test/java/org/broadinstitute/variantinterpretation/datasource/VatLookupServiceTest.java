@@ -330,7 +330,6 @@ class VatLookupServiceTest {
     assertThat(lookupOne(row("1-1-A-G", "LoF", "OS")).getPlof().orElse(null)).isNull();
   }
 
-  /** The filters and flags come through as listed, but only beside a call the UI shows. */
   @Test
   void plof_carriesFiltersAndFlagsOnlyWithACall() {
     CohortVariant lowConfidence =

@@ -208,7 +208,6 @@ public class VatLookupService {
         .clinvarLastUpdated(clinvarLastUpdated == null ? null : LocalDate.parse(clinvarLastUpdated))
         .spliceAi(bigDecimal(spliceAi))
         .plof(plof)
-        // A filter or flag only means something alongside a call the UI shows.
         .plofFilters(plof == null ? List.of() : stringList(row, "LoF_filter"))
         .plofFlags(plof == null ? List.of() : stringList(row, "LoF_flags"));
   }
