@@ -1,0 +1,47 @@
+# The version of each external data source VIA draws on, for the data-sources
+# page (GET /api/sources). A source's version depends on one deployment setting:
+#
+#   dependsOn: vat  ->  versions are keyed by the VAT table id (VAT_TABLE_ID)
+#   dependsOn: cdr  ->  versions are keyed by the CDR dataset name, without the
+#                       project (the dataset part of WORKSPACE_CDR)
+#
+# When bumping the VAT or pointing at a new CDR, add its key to each source that
+# depends on it. A deployment whose key isn't listed reports "unknown" for that
+# source. HPO isn't here: it ships inside VIA, so its version is read from the file.
+#
+# Quote versions and keys: an unquoted 2025-06-01 is parsed as a date.
+sources:
+  - name: All of Us
+    description: Whole-genome sequences and health records of the research cohort
+    url: https://researchallofus.org/
+    dependsOn: cdr
+    versions:
+      "foxtrot_synthetic": "CDRv9"
+
+  - name: gnomAD
+    description: Allele frequencies across the wider population, for comparison
+    url: https://gnomad.broadinstitute.org/
+    dependsOn: vat
+    versions:
+      "v3": "v3.1.2"
+
+  - name: ClinVar
+    description: Reported clinical classifications and the conditions they cite
+    url: https://ncbi.nlm.nih.gov/clinvar/
+    dependsOn: vat
+    versions:
+      "v3": "2025-06-01"
+
+  - name: SpliceAI
+    description: Predicted gain or loss of splice sites
+    url: https://github.com/Illumina/SpliceAI
+    dependsOn: vat
+    versions:
+      "v3": "v1.3"
+
+  - name: LOFTEE
+    description: Confidence in each predicted loss-of-function variant
+    url: https://github.com/konradjk/loftee
+    dependsOn: vat
+    versions:
+      "v3": "v1.0.3"

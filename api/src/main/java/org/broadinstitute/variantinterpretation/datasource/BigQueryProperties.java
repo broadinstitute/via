@@ -57,6 +57,11 @@ public record BigQueryProperties(
     return sqlRef(vatTable());
   }
 
+  /** The CDR's dataset name without its project, which is what identifies the CDR version. */
+  public String cdrDataset() {
+    return cdr.split("\\.")[1];
+  }
+
   /** Same, for a table in the CDR. */
   public String cdrTableRef(String table) {
     return sqlRef(cdrTable(table));

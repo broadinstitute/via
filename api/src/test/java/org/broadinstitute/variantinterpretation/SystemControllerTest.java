@@ -12,6 +12,7 @@ import com.google.cloud.bigquery.TableId;
 import org.broadinstitute.variantinterpretation.controller.SystemController;
 import org.broadinstitute.variantinterpretation.datasource.BigQueryProperties;
 import org.broadinstitute.variantinterpretation.datasource.BigQueryService;
+import org.broadinstitute.variantinterpretation.datasource.DataSourceCatalog;
 import org.broadinstitute.variantinterpretation.datasource.QueryUsageMeter;
 import org.broadinstitute.variantinterpretation.model.BigQueryStatus;
 import org.broadinstitute.variantinterpretation.model.TableStatus;
@@ -27,6 +28,10 @@ class SystemControllerTest {
   /** The trimmed ontology; its release is what the data-sources list should report. */
   private static final HpoLookupService HPO = HpoLookupServiceTest.trimmed();
 
+  private static final DataSourceCatalog CATALOG =
+      new DataSourceCatalog(
+          new BigQueryProperties("billing", "aou-via-dev", "foxtrot_synthetic", "v3", "aou-via-dev.foxtrot_synthetic"));
+
   private final BigQueryProperties properties =
       new BigQueryProperties(
           "billing-project", "test-project", "test_dataset", "v1", "cdr-project.test_cdr");
@@ -38,7 +43,7 @@ class SystemControllerTest {
 
     QueryUsageMeter usage = new QueryUsageMeter();
     ResponseEntity<BigQueryStatus> response =
-        new SystemController(new BigQueryService(bigQuery, usage), properties, usage, HPO).bigQueryStatus();
+        new SystemController(new BigQueryService(bigQuery, usage), properties, usage, HPO, CATALOG).bigQueryStatus();
 
     assertThat(response.getStatusCode().value()).isEqualTo(200);
     assertThat(response.getBody()).isNotNull();
@@ -63,7 +68,7 @@ class SystemControllerTest {
 
     QueryUsageMeter usage = new QueryUsageMeter();
     BigQueryStatus status =
-        new SystemController(new BigQueryService(bigQuery, usage), properties, usage, HPO).bigQueryStatus().getBody();
+        new SystemController(new BigQueryService(bigQuery, usage), properties, usage, HPO, CATALOG).bigQueryStatus().getBody();
 
     assertThat(status).isNotNull();
     assertThat(status.getAccessible()).isFalse();
@@ -83,7 +88,7 @@ class SystemControllerTest {
   @Test
   void dataSourceVersions_nameTheBundledHpoRelease() {
     List<DataSourceVersion> sources =
-        new SystemController(null, null, null, HPO).dataSourceVersions().getBody();
+        new SystemController(null, null, null, HPO, CATALOG).dataSourceVersions().getBody();
 
     assertThat(sources).extracting(DataSourceVersion::getName).contains("All of Us", "gnomAD", "ClinVar", "HPO");
     DataSourceVersion hpo = sources.stream().filter(source -> source.getName().equals("HPO")).findFirst().orElseThrow();
@@ -96,7 +101,7 @@ class SystemControllerTest {
   @Test
   void dataSourceVersions_describeEverySource() {
     List<DataSourceVersion> sources =
-        new SystemController(null, null, null, HPO).dataSourceVersions().getBody();
+        new SystemController(null, null, null, HPO, CATALOG).dataSourceVersions().getBody();
 
     assertThat(sources).allSatisfy(source -> assertThat(source.getDescription().orElse("")).isNotBlank());
   }
