@@ -1,6 +1,5 @@
 import { baseIconProps, type IconProps } from "./Icon";
 
-// Lucide's "download". Means "saves a file", and only that.
 export default function DownloadIcon(props: IconProps) {
   return (
     <svg {...baseIconProps(props)}>
