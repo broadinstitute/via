@@ -24,8 +24,8 @@ describe("PlofBadge", () => {
 
     fireEvent.focus(badge);
     const bubble = await screen.findByTestId("infoTooltip");
-    expect(bubble).toHaveTextContent(/Near the end of the coding sequence/);
-    expect(bubble).toHaveTextContent(/Single-exon transcript/);
+    expect(bubble).toHaveTextContent(/falls in the last filter_position of the transcript/);
+    expect(bubble).toHaveTextContent(/falls in a single exon transcript/);
   });
 
   it("shows the tooltip anywhere over its table cell when asked, and hides it on leaving the cell", async () => {
@@ -43,7 +43,7 @@ describe("PlofBadge", () => {
     const cell = screen.getByTestId("cell");
 
     fireEvent.mouseEnter(cell);
-    expect(await screen.findByTestId("infoTooltip")).toHaveTextContent(/Near the end of the coding sequence/);
+    expect(await screen.findByTestId("infoTooltip")).toHaveTextContent(/falls in the last filter_position of the transcript/);
 
     fireEvent.mouseLeave(cell);
     expect(screen.queryByTestId("infoTooltip")).not.toBeInTheDocument();

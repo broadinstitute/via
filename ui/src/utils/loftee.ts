@@ -1,32 +1,48 @@
-// Plain-language readings of LOFTEE's filter and flag codes, for the pLOF tooltip. A filter is
-// why LOFTEE downgraded a call to low confidence; a flag is a caveat that leaves the call as it
-// is. Codes not listed here (LOFTEE adds some between versions) are shown as the raw code.
+// LOFTEE's filter and flag codes, for the pLOF tooltip. A filter is why LOFTEE downgraded a call
+// to low confidence; a flag is a caveat that leaves the call as it is. The descriptions are the
+// LOFTEE README's own (github.com/konradjk/loftee, grch38 branch), with Markdown removed. Two
+// codes needed help: RESCUE_ACCEPTOR is "Ditto" there, so it repeats RESCUE_DONOR for acceptors,
+// and NO_EXON_NUMBER is emitted by LoF.pm but described only in the README's overview. Codes not
+// listed here are shown as the raw code.
 
 export type PlofCall = "HC" | "LC";
 
 const FILTERS: Record<string, string> = {
-  END_TRUNC: "Near the end of the coding sequence, so the shortened protein may keep its function.",
-  INCOMPLETE_CDS: "The transcript's coding sequence has an undefined start or end.",
-  EXON_INTRON_UNDEF: "The exon and intron boundaries around the variant can't be determined.",
-  SMALL_INTRON: "Next to an unusually small intron, which may not be spliced normally.",
-  NON_CAN_SPLICE: "At a non-canonical splice site.",
-  ANC_ALLELE: "The alternate allele is the ancestral one, so the variant may restore the ancestral state.",
-  "3UTR_SPLICE": "A splice variant in the 3' UTR.",
-  "5UTR_SPLICE": "A splice variant in the 5' UTR.",
-  NON_DONOR_DISRUPTING: "Predicted not to disrupt the splice donor site.",
-  NON_ACCEPTOR_DISRUPTING: "Predicted not to disrupt the splice acceptor site.",
-  RESCUE_DONOR: "A nearby donor site may rescue splicing.",
-  RESCUE_ACCEPTOR: "A nearby acceptor site may rescue splicing.",
-  GC_TO_GT_DONOR: "Changes a GC donor to the canonical GT, which likely keeps splicing intact.",
+  END_TRUNC: "The LoF variant falls in the last filter_position of the transcript (default = 0.05).",
+  INCOMPLETE_CDS: "The LoF falls in a transcript whose start or stop codons are not known.",
+  EXON_INTRON_UNDEF: "The LoF falls in a transcript whose exon/intron boundaries are undefined in the EnsEMBL API.",
+  SMALL_INTRON: "The LoF falls in a splice site of a small (biologically unlikely; default < 15 bp) intron.",
+  ANC_ALLELE: "The alternate allele of the LoF reverts the sequence back to the ancestral state.",
+  NON_DONOR_DISRUPTING: "An essential splice donor variant's DISRUPTION_PROB fails to exceed the donor_disruption_cutoff.",
+  NON_ACCEPTOR_DISRUPTING:
+    "An essential splice acceptor variant's DISRUPTION_PROB fails to exceed the acceptor_disruption_cutoff.",
+  RESCUE_DONOR:
+    "A splice donor-disrupting variant (either essential or extended with sufficient DONOR_DISRUPTION_PROB) is " +
+    "rescued by an alternative splice site (less than max_scan_distance bp away) with an MES score above " +
+    "donor_rescue_cutoff. The variant in question, which was formerly determined to disrupt an existing splice " +
+    "site, gets downgraded to an LC LoF.",
+  RESCUE_ACCEPTOR:
+    "A splice acceptor-disrupting variant (either essential or extended with sufficient ACCEPTOR_DISRUPTION_PROB) " +
+    "is rescued by an alternative splice site (less than max_scan_distance bp away) with an MES score above " +
+    "acceptor_rescue_cutoff. The variant in question, which was formerly determined to disrupt an existing splice " +
+    "site, gets downgraded to an LC LoF.",
+  GC_TO_GT_DONOR:
+    "Essential donor splice variant creates a more canonical splice site (strengthening the site if anything, " +
+    "thus unlikely to disrupt splicing).",
+  "5UTR_SPLICE": "Essential splice variant LoF occurs in the UTR of the transcript.",
+  "3UTR_SPLICE": "Essential splice variant LoF occurs in the UTR of the transcript.",
 };
 
 const FLAGS: Record<string, string> = {
-  SINGLE_EXON: "Single-exon transcript, so nonsense-mediated decay doesn't apply.",
-  NAGNAG_SITE: "In a NAGNAG acceptor motif, where a neighboring site may rescue splicing.",
-  PHYLOCSF_WEAK: "The exon is weakly conserved across species.",
-  PHYLOCSF_UNLIKELY_ORF: "The exon is unlikely to be protein-coding.",
-  PHYLOCSF_TOO_SHORT: "The exon is too short to judge its conservation.",
-  NON_CAN_SPLICE_SURR: "The exon is flanked by non-canonical splice sites.",
+  SINGLE_EXON: "The LoF falls in a single exon transcript.",
+  NAGNAG_SITE: "The LoF is a splice variant that falls into a NAGNAG sequence, which may indicate a frame-restoring splice site.",
+  PHYLOCSF_WEAK:
+    "The LoF falls in an exon that does not exhibit a pattern of conservation typical of a protein-coding exon.",
+  PHYLOCSF_UNLIKELY_ORF:
+    "The LoF falls in an exon that exhibits a pattern of conservation typical of a protein-coding exon, but the " +
+    "reading frame is likely offset.",
+  NON_CAN_SPLICE: "The LoF is a splice variant that falls in a non-canonical splice site (not GT..AG).",
+  NO_EXON_NUMBER: "Variants where no exon number is indicated (apparently because the variant overlaps an intron).",
 };
 
 const describe = (codes: string[], readings: Record<string, string>) =>
