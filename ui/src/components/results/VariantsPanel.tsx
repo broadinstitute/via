@@ -267,6 +267,46 @@ const styles = {
     borderLeft: "7px solid transparent",
     pointerEvents: "none",
   },
+  // The key under the table for its symbols. Each entry shows only while its symbol is on screen,
+  // and the strip only while some entry does.
+  noteLegend: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    columnGap: 20,
+    rowGap: 4,
+    padding: "8px 12px",
+    borderTop: `1px solid ${colors.border}`,
+    background: colors.surface1,
+    fontSize: 11,
+    color: colors.textSecondary,
+  },
+  legendEntry: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+  },
+  // The dash in the same miniature cell as the marker, centred in it as it is in a cell's box.
+  legendDash: {
+    ...Style.elements.notAvailable,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: 11,
+    lineHeight: 1,
+  },
+  // A miniature cell, so the marker reads as it does in the table: in a corner. The rounded
+  // corner clips the marker's tip, so it follows the curve rather than poking past it.
+  noteLegendSwatch: {
+    position: "relative",
+    flexShrink: 0,
+    width: 20,
+    height: 16,
+    border: `1px solid ${colors.border}`,
+    borderRadius: 4,
+    overflow: "hidden",
+    background: colors.white,
+  },
   // An expanded row and its detail read as one unit: they share the detail's fill, the rule
   // between them is dropped, and one accent bar runs down the left of both.
   expandedCell: {
@@ -927,7 +967,7 @@ export default function VariantsPanel({
               if (!cohort.annotated) return <NotAvailable />;
               if (cohort.plof === null) {
                 return (
-                  <span style={styles.plofNa} title="LOFTEE does not score this consequence type">
+                  <span style={styles.plofNa} title="LOFTEE does not score this consequence type" data-not-available>
                     —
                   </span>
                 );
@@ -946,6 +986,12 @@ export default function VariantsPanel({
   // Each pinned column sticks at the left edge plus the widths of the pinned columns before it.
   // Widths come from the rendered header cells, re-read whenever the table's shape could change.
   const tableRef = useRef<HTMLTableElement>(null);
+  // Whether any cell shows the "no data" dash. Many columns draw one, under different conditions, so
+  // this asks the rendered table rather than repeating each column's rule.
+  const [anyNotAvailable, setAnyNotAvailable] = useState(false);
+  useLayoutEffect(() => {
+    setAnyNotAvailable(tableRef.current?.querySelector("[data-not-available]") != null);
+  });
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [pinnedOffsets, setPinnedOffsets] = useState<Record<string, number>>({});
   /** The pinned columns' total width: where the scrolling columns begin. */
@@ -1017,6 +1063,7 @@ export default function VariantsPanel({
   // Without a phenotype filter the matched columns stay, as one cell running down the whole body
   // that asks for a phenotype. Every row, and every expanded detail beneath one, gives way to it.
   const leafColumnIds = table.getVisibleLeafColumns().map((column) => column.id);
+  const anyCellNote = bodyRows.some((row) => leafColumnIds.some((columnId) => hasCellNote(columnId, row.original)));
   const inPromptBlock = (columnId: string) => !hasPhenotypeFilter && TINT_COLUMN_IDS.matched.has(columnId);
   const promptStart = leafColumnIds.findIndex(inPromptBlock);
   const promptSpan = leafColumnIds.filter(inPromptBlock).length;
@@ -1334,6 +1381,26 @@ export default function VariantsPanel({
             </tbody>
           </table>
       </div>
+      {(anyCellNote || anyNotAvailable) && (
+        <div style={styles.noteLegend} data-testid="tableLegend">
+          {anyCellNote && (
+            <span style={styles.legendEntry} data-testid="cellNoteLegend">
+              <span aria-hidden="true" style={styles.noteLegendSwatch}>
+                <span style={styles.noteMarker} />
+              </span>
+              <span>Hover over marked cells for more details.</span>
+            </span>
+          )}
+          {anyNotAvailable && (
+            <span style={styles.legendEntry} data-testid="notAvailableLegend">
+              <span aria-hidden="true" style={{ ...styles.noteLegendSwatch, ...styles.legendDash }}>
+                —
+              </span>
+              <span>No data available for this cell.</span>
+            </span>
+          )}
+        </div>
+      )}
     </ResultsPanel>
   );
 }

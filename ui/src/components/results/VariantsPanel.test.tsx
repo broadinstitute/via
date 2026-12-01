@@ -113,6 +113,27 @@ describe("VariantsPanel", () => {
     expect(markedCells("1-498083-TGATCAA-T")).toEqual([]);
   });
 
+  it("explains the corner marker under the table, only while some cell has one", () => {
+    const clean: AnnotatedCohortVariant = { ...IN_AOU_ONLY, variant: "1-498083-TGATCAA-T", plof: "HC" };
+    renderPanel([clean], []);
+    expect(screen.queryByTestId("cellNoteLegend")).not.toBeInTheDocument();
+    cleanup();
+
+    renderPanel([clean, { ...IN_AOU_ONLY, variant: "1-5086253-A-T", plof: "LC", plofFilters: ["ANC_ALLELE"] }], []);
+    expect(screen.getByTestId("cellNoteLegend")).toHaveTextContent("Hover over marked cells for more details.");
+  });
+
+  it("explains the dash under the table, only while some cell shows one", () => {
+    renderPanel([{ ...IN_AOU_ONLY, plof: null }], []);
+    expect(screen.getByTestId("notAvailableLegend")).toHaveTextContent("No data available for this cell.");
+    cleanup();
+
+    // Every figure present, and gnomAD absent as a whole, which reads as a message, not a dash.
+    renderPanel([{ ...IN_AOU_ONLY, plof: "HC" }], []);
+    expect(document.querySelector("table [data-not-available]")).toBeNull();
+    expect(screen.queryByTestId("notAvailableLegend")).not.toBeInTheDocument();
+  });
+
   it("puts the cohort-wide and matched figures for a variant in one row, annotations last", () => {
     renderPanel([IN_AOU_ONLY], [MATCHED]);
 
