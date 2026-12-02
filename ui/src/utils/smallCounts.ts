@@ -9,11 +9,17 @@
 // - A count that is above the limit but would let a hidden one be worked out from the others,
 //   shown as "suppressed": AC = 2 × homozygotes + heterozygotes, so if any of those three is
 //   hidden, all three are.
-// - The counts that give away a small number of homozygous-reference participants, also
-//   "suppressed". AN counts the alleles of the participants called at the site, so AN / 2 −
-//   homozygotes − heterozygotes is how many called participants don't carry the variant; if that's
-//   1 to 20, AN and the genotype counts are hidden together. Hiding AN alone wouldn't do: anyone
-//   who knows the matched cohort's size gets nearly the same figure from it.
+// - Counts whose difference is a participant count no column holds (see COMPLEMENTS), also
+//   "suppressed" when that difference is 1 to 20:
+//   - AN / 2 − homozygotes − heterozygotes: called participants who don't carry the variant. AN and
+//     the genotype counts hide together; hiding AN alone wouldn't do, since anyone who knows the
+//     matched cohort's size gets nearly the same figure from it.
+//   - Heterozygotes − P/LP in trans: carriers without a ClinVar P/LP variant on the other allele.
+//     Hiding the in-trans count is enough, and nothing else is computed from it.
+//   - Max-subpopulation AN − AC: the subpopulation's reference alleles. 1 to 20 of them means 1 to
+//     20 participants carry one (exactly one heterozygote, when it's 1). Hiding AC is enough; its AF
+//     goes with it. The matched figures need no such check: there, a small number of reference
+//     alleles means a small heterozygote or homozygous-reference count, which is caught above.
 // - A frequency or odds ratio computed from a hidden count (AF = AC / AN), also "suppressed".
 //
 // Only All of Us figures are masked; gnomAD's are public and stay exact.
@@ -34,18 +40,40 @@ const COUNT_LIMITS: Readonly<Record<string, number>> = {
   clinvar_plp_in_trans: PARTICIPANT_LIMIT,
 };
 
-/**
- * A participant count no column holds, but which follows from the ones that do: the participants
- * called at the site who don't carry the variant. On chrX, where men carry one allele, AN / 2
- * overstates the participants called, so this errs towards hiding.
- */
-const HOMOZYGOUS_REFERENCE = {
-  alleleNumber: "filtered_an",
-  homozygotes: "n_homalt",
-  heterozygotes: "n_het",
-  /** What's hidden when the count is small: every count it was worked out from, and the AC they give back. */
-  hides: ["filtered_an", "n_homalt", "n_het", "filtered_ac"],
-} as const;
+/** A participant count no column holds, but which follows from the ones that do. */
+interface Complement {
+  /** The columns it's worked out from, all of which must be exact counts. */
+  from: readonly string[];
+  /** The count, given those columns' values in the same order. */
+  count: (values: number[]) => number;
+  /** What's hidden when the count is 1 to 20: enough that it can no longer be worked out. */
+  hides: readonly string[];
+}
+
+const COMPLEMENTS: readonly Complement[] = [
+  {
+    // Homozygous-reference: the called participants who don't carry the variant. On chrX, where men
+    // carry one allele, AN / 2 overstates the participants called, so this errs towards hiding.
+    // Hides every input, and the AC they give back.
+    from: ["filtered_an", "n_homalt", "n_het"],
+    count: ([an, hom, het]) => an / 2 - hom - het,
+    hides: ["filtered_an", "n_homalt", "n_het", "filtered_ac"],
+  },
+  {
+    // Heterozygotes without a P/LP variant in trans. Only a heterozygote has another allele to
+    // carry one on, so the in-trans participants are a subset of the heterozygotes.
+    from: ["n_het", "clinvar_plp_in_trans"],
+    count: ([het, inTrans]) => het - inTrans,
+    hides: ["clinvar_plp_in_trans"],
+  },
+  {
+    // The max subpopulation's reference alleles, carried by between half that many participants
+    // and that many. Present in every export, with or without a phenotype filter.
+    from: ["aou_max_subpop_an", "aou_max_subpop_ac"],
+    count: ([an, ac]) => an - ac,
+    hides: ["aou_max_subpop_ac"],
+  },
+];
 
 /** Counts tied by a sum: any one of them can be worked out from the rest, so they hide together. */
 const LINKED_COUNTS: readonly (readonly string[])[] = [["filtered_ac", "n_het", "n_homalt"]];
@@ -88,20 +116,18 @@ export function maskSmallCounts(header: readonly string[], values: readonly stri
     }
   }
 
-  // 2. Counts that give away a small homozygous-reference count. Only exact figures can: if any
-  //    input is already hidden or missing, the count can't be worked out.
-  const { alleleNumber, homozygotes, heterozygotes, hides } = HOMOZYGOUS_REFERENCE;
-  const inputs = [alleleNumber, homozygotes, heterozygotes].map((column) => cells.get(column));
-  if (inputs.every((cell) => cell !== undefined && isCount(cell))) {
-    const [an, hom, het] = inputs.map(Number);
-    const homozygousReference = an / 2 - hom - het;
-    if (homozygousReference >= 1 && homozygousReference <= PARTICIPANT_LIMIT) {
-      for (const column of hides) {
-        const cell = cells.get(column);
-        if (hidden.has(column) || cell === undefined || !isCount(cell) || cell === "0") continue;
-        cells.set(column, SUPPRESSED);
-        hidden.add(column);
-      }
+  // 2. Counts that give away a small complement. Only exact figures can: if any input is already
+  //    hidden or missing, the complement can't be worked out.
+  for (const { from, count, hides } of COMPLEMENTS) {
+    const inputs = from.map((column) => cells.get(column));
+    if (!inputs.every((cell) => cell !== undefined && isCount(cell))) continue;
+    const complement = count(inputs.map(Number));
+    if (complement < 1 || complement > PARTICIPANT_LIMIT) continue;
+    for (const column of hides) {
+      const cell = cells.get(column);
+      if (hidden.has(column) || cell === undefined || !isCount(cell) || cell === "0") continue;
+      cells.set(column, SUPPRESSED);
+      hidden.add(column);
     }
   }
 
