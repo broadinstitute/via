@@ -14,7 +14,9 @@ const HEADER = [
   "n_homalt",
   "n_het",
   "clinvar_plp_in_trans",
-  "af_ratio",
+  "odds_ratio",
+  "odds_ratio_ci_low",
+  "odds_ratio_ci_high",
   "clinvar_stars",
 ];
 
@@ -33,7 +35,9 @@ function row(cells: Record<string, string> = {}): string[] {
     n_homalt: "21",
     n_het: "30",
     clinvar_plp_in_trans: "25",
-    af_ratio: "4.2x",
+    odds_ratio: "4.381",
+    odds_ratio_ci_low: "2.718",
+    odds_ratio_ci_high: "7.007",
     clinvar_stars: "1",
   };
   return HEADER.map((column) => cells[column] ?? base[column]);
@@ -75,12 +79,18 @@ describe("maskSmallCounts", () => {
     expect(masked()).toMatchObject({ gnomad_max_subpop_ac: "5", gnomad_max_subpop_an: "30" });
   });
 
-  it("hides the matched AF and the AF ratio when the matched AC or AN is hidden", () => {
+  it("hides the matched AF and the odds ratio when the matched AC or AN is hidden, in any form", () => {
     expect(masked({ filtered_an: "36" })).toMatchObject({
       filtered_an: "≤40",
       filtered_af: "suppressed",
-      af_ratio: "suppressed",
+      odds_ratio: "suppressed",
     });
+    expect(masked({ filtered_ac: "3", odds_ratio_ci_high: "Inf" })).toMatchObject({
+      odds_ratio: "suppressed",
+      odds_ratio_ci_low: "suppressed",
+      odds_ratio_ci_high: "suppressed",
+    });
+    expect(masked({ filtered_ac: "3", odds_ratio: "1.2e-7" }).odds_ratio).toBe("suppressed");
   });
 
   it("hides AC, het and hom together when any one is small, so none can be worked out", () => {
@@ -90,7 +100,7 @@ describe("maskSmallCounts", () => {
       n_het: "suppressed",
       filtered_ac: "suppressed",
       filtered_af: "suppressed",
-      af_ratio: "suppressed",
+      odds_ratio: "suppressed",
     });
   });
 
@@ -102,7 +112,7 @@ describe("maskSmallCounts", () => {
       n_het: "suppressed",
       filtered_ac: "suppressed",
       filtered_af: "suppressed",
-      af_ratio: "suppressed",
+      odds_ratio: "suppressed",
     });
     // 20 is still hidden; 21, or 0 (every called participant a carrier), is allowed.
     expect(masked({ filtered_an: "142", n_homalt: "21", n_het: "30" }).filtered_an).toBe("suppressed");
@@ -129,11 +139,11 @@ describe("maskSmallCounts", () => {
   });
 
   it("leaves n/a and non-count columns alone", () => {
-    expect(masked({ filtered_ac: "n/a", filtered_an: "n/a", filtered_af: "n/a", n_homalt: "n/a", n_het: "n/a", af_ratio: "n/a" }))
-      .toMatchObject({ filtered_ac: "n/a", filtered_af: "n/a", af_ratio: "n/a", clinvar_stars: "1" });
+    expect(masked({ filtered_ac: "n/a", filtered_an: "n/a", filtered_af: "n/a", n_homalt: "n/a", n_het: "n/a", odds_ratio: "n/a" }))
+      .toMatchObject({ filtered_ac: "n/a", filtered_af: "n/a", odds_ratio: "n/a", clinvar_stars: "1" });
   });
 
   it("refuses a row that doesn't match the header", () => {
-    expect(() => maskSmallCounts(HEADER, ["1-1-A-G"])).toThrow("1 cells for 14 columns");
+    expect(() => maskSmallCounts(HEADER, ["1-1-A-G"])).toThrow(`1 cells for ${HEADER.length} columns`);
   });
 });

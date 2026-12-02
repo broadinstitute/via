@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnnotatedCohortVariant, CohortVariantRow, FilteredVariantRow } from "../../types/results";
 import VariantsPanel from "./VariantsPanel";
+import { computeEnrichment } from "../../utils/statistics";
 
 /** A cell by its full text, which can span elements (the italic program name). */
 const cellWithText = (text: string) => (_: string, element: Element | null) =>
@@ -107,8 +108,44 @@ describe("VariantsPanel", () => {
       expect(cell("n_het")).toBe("≤20");
       expect(cell("filtered_ac")).toBe("≤20");
       expect(cell("filtered_af")).toBe("suppressed");
+      expect(cell("odds_ratio")).toBe("suppressed");
+      expect(cell("odds_ratio_ci_low")).toBe("suppressed");
+      expect(cell("odds_ratio_ci_high")).toBe("suppressed");
       expect(cell("n_homalt")).toBe("0");
       expect(cell("filtered_an")).toBe("98");
+      expect(header).not.toContain("af_ratio");
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("exports the odds ratio and 95% interval Review reports, against the rest of the cohort", async () => {
+    let exported: Blob | undefined;
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: (blob: Blob) => ((exported = blob), "blob:export"),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      const cohort: AnnotatedCohortVariant = { ...IN_AOU_ONLY, aouAllAc: 280, aouAllAn: 24000 };
+      const matched: FilteredVariantRow = { ...MATCHED, cohortAc: 40, cohortAn: 1000, cohortAf: 0.04, heterozygotes: 40 };
+      renderPanel([cohort], [matched]);
+      fireEvent.click(screen.getByRole("button", { name: "Export TSV" }));
+      const [header, line] = (await exported!.text()).trim().split("\n").map((text) => text.split("\t"));
+
+      const { oddsRatio, ci } = computeEnrichment(40, 1000, 280, 24000)!;
+      const cell = (column: string) => line[header.indexOf(column)];
+      const fourFigures = (value: number) => String(Number(value.toPrecision(4)));
+      expect(cell("odds_ratio")).toBe(fourFigures(oddsRatio));
+      expect(cell("odds_ratio_ci_low")).toBe(fourFigures(ci![0]));
+      expect(cell("odds_ratio_ci_high")).toBe(fourFigures(ci![1]));
+      // Columns line up: the interval brackets the estimate.
+      expect(Number(cell("odds_ratio_ci_low"))).toBeLessThan(Number(cell("odds_ratio")));
+      expect(Number(cell("odds_ratio_ci_high"))).toBeGreaterThan(Number(cell("odds_ratio")));
     } finally {
       click.mockRestore();
       vi.unstubAllGlobals();

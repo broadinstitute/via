@@ -12,6 +12,7 @@ import { useHoveredKey } from "../../libs/hooks";
 import * as Style from "../../libs/style";
 import type { ClinVarSignificance, CohortVariantRow, FilteredVariantRow } from "../../types/results";
 import { mergeVariantRows, type MergedVariantRow } from "../../utils/comparison";
+import { computeEnrichment } from "../../utils/statistics";
 import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
 import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
 import { describeAlternatives } from "../../utils/phenotypes";
@@ -561,6 +562,27 @@ function FrequencyHeader({ tooltip }: { tooltip?: ReactNode }) {
   return tooltip ? <InfoLabel tooltip={tooltip}>{label}</InfoLabel> : <span>{label}</span>;
 }
 
+/** A statistic for the TSV: four significant figures, or "Inf", which R and pandas read as infinity. */
+function tsvStatistic(value: number): string {
+  return Number.isFinite(value) ? String(Number(value.toPrecision(4))) : "Inf";
+}
+
+/**
+ * The odds ratio of the matched participants against the rest of the cohort and its 95% interval,
+ * as Review reports them (statistics.ts): [odds ratio, low, high]. "n/a" where there's nothing to
+ * compare, and for the interval alone when the counts allow only one table, so it has no width.
+ */
+function tsvOddsRatio(row: MergedVariantRow, na: string): [string, string, string] {
+  const { cohort, matched } = row;
+  const enrichment =
+    cohort.annotated && matched && cohort.aouAllAc !== null && cohort.aouAllAn !== null
+      ? computeEnrichment(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn)
+      : null;
+  if (!enrichment) return [na, na, na];
+  const { oddsRatio, ci } = enrichment;
+  return [tsvStatistic(oddsRatio), ci ? tsvStatistic(ci[0]) : na, ci ? tsvStatistic(ci[1]) : na];
+}
+
 /** Every column's value for one row, in table order, for the TSV export. */
 function rowToTsvValues(row: MergedVariantRow): string[] {
   const { cohort } = row;
@@ -597,9 +619,9 @@ function rowToTsvValues(row: MergedVariantRow): string[] {
         String(stats.homozygotes),
         String(stats.heterozygotes),
         String(stats.clinvarPlpInTrans),
-        `${stats.afRatio.toFixed(1)}x`,
+        ...tsvOddsRatio(row, na),
       ]
-    : Array(7).fill(na);
+    : Array(9).fill(na);
   return [row.variant, ...cohortValues, ...matchedValues, ...annotationValues];
 }
 
@@ -622,7 +644,9 @@ const TSV_HEADER = [
   "n_homalt",
   "n_het",
   "clinvar_plp_in_trans",
-  "af_ratio",
+  "odds_ratio",
+  "odds_ratio_ci_low",
+  "odds_ratio_ci_high",
   "clinvar_significance",
   "clinvar_stars",
   "spliceai",

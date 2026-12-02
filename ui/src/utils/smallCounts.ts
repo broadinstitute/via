@@ -14,7 +14,7 @@
 //   homozygotes − heterozygotes is how many called participants don't carry the variant; if that's
 //   1 to 20, AN and the genotype counts are hidden together. Hiding AN alone wouldn't do: anyone
 //   who knows the matched cohort's size gets nearly the same figure from it.
-// - A frequency or ratio computed from a hidden count (AF = AC / AN), also "suppressed".
+// - A frequency or odds ratio computed from a hidden count (AF = AC / AN), also "suppressed".
 //
 // Only All of Us figures are masked; gnomAD's are public and stay exact.
 
@@ -54,12 +54,17 @@ const LINKED_COUNTS: readonly (readonly string[])[] = [["filtered_ac", "n_het", 
 const DERIVED_FROM: Readonly<Record<string, readonly string[]>> = {
   aou_max_subpop_af: ["aou_max_subpop_ac", "aou_max_subpop_an"],
   filtered_af: ["filtered_ac", "filtered_an"],
-  // The matched AF over All of Us's cohort-wide AF, which is public, so it gives back the matched AF.
-  af_ratio: ["filtered_ac", "filtered_an"],
+  // Matched against the rest of the cohort. With the cohort-wide AC and AN, which are public, and
+  // the matched AN, only one matched AC gives this odds ratio, so it gives the AC back.
+  odds_ratio: ["filtered_ac", "filtered_an"],
+  // The interval's bounds follow from the same counts the odds ratio does, so they give AC back too.
+  odds_ratio_ci_low: ["filtered_ac", "filtered_an"],
+  odds_ratio_ci_high: ["filtered_ac", "filtered_an"],
 };
 
 const isCount = (cell: string) => /^\d+$/.test(cell);
-const isNumeric = (cell: string) => /^\d+(\.\d+)?x?$/.test(cell);
+/** The export's placeholder for a figure that doesn't apply, which reveals nothing. */
+const NOT_APPLICABLE = "n/a";
 
 /**
  * One TSV row with every disclosive All of Us figure hidden. `header` names the columns in the
@@ -115,7 +120,9 @@ export function maskSmallCounts(header: readonly string[], values: readonly stri
   // 4. Figures computed from a hidden count.
   for (const [column, sources] of Object.entries(DERIVED_FROM)) {
     const cell = cells.get(column);
-    if (cell === undefined || !isNumeric(cell)) continue;
+    // Anything but "n/a" is hidden, whatever its form ("0.0720", "1.2e-7", "Inf"), so no
+    //    format of a figure slips past.
+    if (cell === undefined || cell === NOT_APPLICABLE) continue;
     if (sources.some((source) => hidden.has(source))) cells.set(column, SUPPRESSED);
   }
 
