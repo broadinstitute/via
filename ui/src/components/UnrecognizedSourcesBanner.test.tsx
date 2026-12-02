@@ -36,6 +36,13 @@ describe("UnrecognizedSourcesBanner", () => {
     expect(alert).not.toHaveTextContent("gnomAD");
     expect(alert).toHaveTextContent("at your own risk");
     expect(alert).toHaveTextContent("contact support");
+    const href = screen.getByRole("link", { name: "contact support" }).getAttribute("href")!;
+    const url = new URL(href);
+    expect(url.protocol).toBe("mailto:");
+    expect(url.pathname).toBe("workbench-support@verily.com");
+    expect(url.searchParams.get("subject")).toBe("VIA: data source not found");
+    // The VAT value once, though two sources depend on it; the recognized CDR isn't mentioned.
+    expect(url.searchParams.get("body")).toBe("VIA doesn't recognize the following:\r\n\r\n- VAT version: v9");
   });
 
   it("names the CDR version when the CDR isn't recognized", async () => {
@@ -67,6 +74,8 @@ describe("UnrecognizedSourcesBanner", () => {
 
     // In the order the sources are listed.
     expect(await screen.findByRole("alert")).toHaveTextContent("recognize the CDR version (C9) or the VAT version (v9), so");
+    const body = new URL(screen.getByRole("link", { name: "contact support" }).getAttribute("href")!).searchParams.get("body");
+    expect(body).toBe("VIA doesn't recognize the following:\r\n\r\n- CDR version: C9\r\n- VAT version: v9");
   });
 
   it("shows nothing when every version is recognized", async () => {
