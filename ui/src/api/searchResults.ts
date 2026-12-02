@@ -54,7 +54,6 @@ interface RawFilteredVariant {
   homozygotes: number | null;
   heterozygotes: number | null;
   clinvarPlpInTrans: number | null;
-  afRatio: number | null;
 }
 
 interface RawSearchResultsResponse {
@@ -137,7 +136,6 @@ function toFilteredVariantRow(raw: RawFilteredVariant): FilteredVariantRow {
     homozygotes: raw.homozygotes!,
     heterozygotes: raw.heterozygotes!,
     clinvarPlpInTrans: raw.clinvarPlpInTrans!,
-    afRatio: raw.afRatio!,
     unsupportedReason: null,
   };
 }

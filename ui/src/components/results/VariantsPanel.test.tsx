@@ -53,7 +53,6 @@ const MATCHED: FilteredVariantRow = {
   homozygotes: 0,
   heterozygotes: 2,
   clinvarPlpInTrans: 0,
-  afRatio: 1.5,
   unsupportedReason: null,
 };
 
@@ -113,7 +112,6 @@ describe("VariantsPanel", () => {
       expect(cell("odds_ratio_ci_high")).toBe("suppressed");
       expect(cell("n_homalt")).toBe("0");
       expect(cell("filtered_an")).toBe("98");
-      expect(header).not.toContain("af_ratio");
     } finally {
       click.mockRestore();
       vi.unstubAllGlobals();
