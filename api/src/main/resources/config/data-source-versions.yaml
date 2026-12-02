@@ -44,5 +44,4 @@ sources:
     url: https://github.com/konradjk/loftee
     dependsOn: vat
     versions:
-      "foo": "bar"
-#      "v3": "v1.0.3"
+      "v3": "v1.0.3"
