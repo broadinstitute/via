@@ -636,7 +636,7 @@ const EXPORT_NOTE = (
   </>
 );
 
-/** The table's Export TSV button, with a note on what the file hides. */
+/** The table's Export TSV button, with a note on obfuscation. */
 function ExportButton({ onExport }: { onExport: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
@@ -649,14 +649,12 @@ function ExportButton({ onExport }: { onExport: () => void }) {
         hoverStyle={Style.buttons.primaryHover}
         aria-describedby={descriptionId}
         {...tooltip.anchorProps}
-        // A click exports; the note is for hover and focus.
         onClick={onExport}
       >
         <DownloadIcon size={14} aria-hidden="true" />
         Export TSV
         {tooltip.bubble}
       </Clickable>
-      {/* Outside the button, so it describes the button without becoming part of its name. */}
       <span id={descriptionId} style={Style.elements.visuallyHidden}>
         {EXPORT_NOTE}
       </span>
