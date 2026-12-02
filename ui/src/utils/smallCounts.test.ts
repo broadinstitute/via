@@ -94,6 +94,32 @@ describe("maskSmallCounts", () => {
     });
   });
 
+  it("hides AN and the genotype counts when they'd give away 1 to 20 homozygous-reference participants", () => {
+    // 100 / 2 − 21 − 25 = 4 called participants without the variant, though every figure is over 20.
+    expect(masked({ filtered_an: "100", n_homalt: "21", n_het: "25", filtered_ac: "67" })).toMatchObject({
+      filtered_an: "suppressed",
+      n_homalt: "suppressed",
+      n_het: "suppressed",
+      filtered_ac: "suppressed",
+      filtered_af: "suppressed",
+      af_ratio: "suppressed",
+    });
+    // 20 is still hidden; 21, or 0 (every called participant a carrier), is allowed.
+    expect(masked({ filtered_an: "142", n_homalt: "21", n_het: "30" }).filtered_an).toBe("suppressed");
+    expect(masked({ filtered_an: "144", n_homalt: "21", n_het: "30" }).filtered_an).toBe("144");
+    expect(masked({ filtered_an: "102", n_homalt: "21", n_het: "30" }).filtered_an).toBe("102");
+  });
+
+  it("keeps a zero showing when hiding counts for a small homozygous-reference count", () => {
+    // 60 / 2 − 0 − 25 = 5.
+    expect(masked({ filtered_an: "60", n_homalt: "0", n_het: "25", filtered_ac: "25" })).toMatchObject({
+      filtered_an: "suppressed",
+      n_homalt: "0",
+      n_het: "suppressed",
+      filtered_ac: "suppressed",
+    });
+  });
+
   it("keeps a zero in a linked group showing", () => {
     expect(masked({ n_homalt: "0", n_het: "7", filtered_ac: "7" })).toMatchObject({
       n_homalt: "0",

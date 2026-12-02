@@ -9,6 +9,11 @@
 // - A count that is above the limit but would let a hidden one be worked out from the others,
 //   shown as "suppressed": AC = 2 × homozygotes + heterozygotes, so if any of those three is
 //   hidden, all three are.
+// - The counts that give away a small number of homozygous-reference participants, also
+//   "suppressed". AN counts the alleles of the participants called at the site, so AN / 2 −
+//   homozygotes − heterozygotes is how many called participants don't carry the variant; if that's
+//   1 to 20, AN and the genotype counts are hidden together. Hiding AN alone wouldn't do: anyone
+//   who knows the matched cohort's size gets nearly the same figure from it.
 // - A frequency or ratio computed from a hidden count (AF = AC / AN), also "suppressed".
 //
 // Only All of Us figures are masked; gnomAD's are public and stay exact.
@@ -28,6 +33,19 @@ const COUNT_LIMITS: Readonly<Record<string, number>> = {
   n_het: PARTICIPANT_LIMIT,
   clinvar_plp_in_trans: PARTICIPANT_LIMIT,
 };
+
+/**
+ * A participant count no column holds, but which follows from the ones that do: the participants
+ * called at the site who don't carry the variant. On chrX, where men carry one allele, AN / 2
+ * overstates the participants called, so this errs towards hiding.
+ */
+const HOMOZYGOUS_REFERENCE = {
+  alleleNumber: "filtered_an",
+  homozygotes: "n_homalt",
+  heterozygotes: "n_het",
+  /** What's hidden when the count is small: every count it was worked out from, and the AC they give back. */
+  hides: ["filtered_an", "n_homalt", "n_het", "filtered_ac"],
+} as const;
 
 /** Counts tied by a sum: any one of them can be worked out from the rest, so they hide together. */
 const LINKED_COUNTS: readonly (readonly string[])[] = [["filtered_ac", "n_het", "n_homalt"]];
@@ -65,7 +83,24 @@ export function maskSmallCounts(header: readonly string[], values: readonly stri
     }
   }
 
-  // 2. Counts that would give a hidden one back. A zero stays: it can't reveal anything the
+  // 2. Counts that give away a small homozygous-reference count. Only exact figures can: if any
+  //    input is already hidden or missing, the count can't be worked out.
+  const { alleleNumber, homozygotes, heterozygotes, hides } = HOMOZYGOUS_REFERENCE;
+  const inputs = [alleleNumber, homozygotes, heterozygotes].map((column) => cells.get(column));
+  if (inputs.every((cell) => cell !== undefined && isCount(cell))) {
+    const [an, hom, het] = inputs.map(Number);
+    const homozygousReference = an / 2 - hom - het;
+    if (homozygousReference >= 1 && homozygousReference <= PARTICIPANT_LIMIT) {
+      for (const column of hides) {
+        const cell = cells.get(column);
+        if (hidden.has(column) || cell === undefined || !isCount(cell) || cell === "0") continue;
+        cells.set(column, SUPPRESSED);
+        hidden.add(column);
+      }
+    }
+  }
+
+  // 3. Counts that would give a hidden one back. A zero stays: it can't reveal anything the
   //    hidden counts don't already cover.
   for (const group of LINKED_COUNTS) {
     if (!group.some((column) => hidden.has(column))) continue;
@@ -77,7 +112,7 @@ export function maskSmallCounts(header: readonly string[], values: readonly stri
     }
   }
 
-  // 3. Figures computed from a hidden count.
+  // 4. Figures computed from a hidden count.
   for (const [column, sources] of Object.entries(DERIVED_FROM)) {
     const cell = cells.get(column);
     if (cell === undefined || !isNumeric(cell)) continue;
