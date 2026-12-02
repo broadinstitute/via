@@ -23,7 +23,7 @@ sources:
     url: https://gnomad.broadinstitute.org/
     dependsOn: vat
     versions:
-      "v3": "v3.1.2"
+      "v3": "v4.0"
 
   - name: ClinVar
     description: Reported clinical classifications and the conditions they cite
