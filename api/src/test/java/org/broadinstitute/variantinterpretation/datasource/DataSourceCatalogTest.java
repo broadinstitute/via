@@ -55,6 +55,23 @@ class DataSourceCatalogTest {
   }
 
   @Test
+  void reportsWhichSettingEachSourceDependsOn() {
+    assertThat(versions(YAML, "v1", "C1"))
+        .extracting(DataSourceVersion::getName, s -> s.getDependsOn().get())
+        .containsExactly(
+            tuple("All of Us", DataSourceVersion.DependsOnEnum.CDR),
+            tuple("gnomAD", DataSourceVersion.DependsOnEnum.VAT));
+  }
+
+  /** The value is reported even when the source has no version for it, so it can be shown as unrecognized. */
+  @Test
+  void reportsTheVatOrCdrValueInUse_evenWhenUnlisted() {
+    assertThat(versions(YAML, "v9", "C1"))
+        .extracting(DataSourceVersion::getName, s -> s.getDependsOnValue().get())
+        .containsExactly(tuple("All of Us", "C1"), tuple("gnomAD", "v9"));
+  }
+
+  @Test
   void reportsUnknown_forAVatOrCdrNotInTheFile() {
     assertThat(versions(YAML, "v9", "C1"))
         .extracting(DataSourceVersion::getName, DataSourceVersion::getVersion)

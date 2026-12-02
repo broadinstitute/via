@@ -85,7 +85,9 @@ public class DataSourceCatalog {
         .name(entry.name())
         .version(version)
         .description(entry.description())
-        .url(entry.url());
+        .url(entry.url())
+        .dependsOn(DataSourceVersion.DependsOnEnum.fromValue(entry.dependsOn()))
+        .dependsOnValue(key);
   }
 
   private static Catalog load() {
