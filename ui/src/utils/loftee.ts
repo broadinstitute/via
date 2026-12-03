@@ -29,8 +29,10 @@ const FLAGS: Record<string, string> = {
   NON_CAN_SPLICE_SURR: "The exon is flanked by non-canonical splice sites.",
 };
 
+// A code is looked up on its own side first, then the other: some codes changed sides between
+// LOFTEE versions (i.e. NON_CAN_SPLICE was a filter until late 2018, a flag since).
 const describe = (codes: string[], readings: Record<string, string>) =>
-  codes.map((code) => `• ${readings[code] ?? code}`);
+  codes.map((code) => `• ${readings[code] ?? FILTERS[code] ?? FLAGS[code] ?? code}`);
 
 /** The call in words: "High-confidence loss of function". */
 export function plofCallLabel(call: PlofCall): string {

@@ -27,8 +27,10 @@ describe("plofTooltip", () => {
     );
   });
 
-  it("reads NON_CAN_SPLICE as the flag LOFTEE emits it as", () => {
-    expect(plofTooltip("HC", [], ["NON_CAN_SPLICE"])).toContain("• The variant is at a non-canonical splice site (not GT..AG).");
+  it("reads NON_CAN_SPLICE as either a filter (LOFTEE before late 2018) or a flag (since)", () => {
+    const reading = "• The variant is at a non-canonical splice site (not GT..AG).";
+    expect(plofTooltip("LC", ["NON_CAN_SPLICE"], [])).toContain(`Why low confidence:\n${reading}`);
+    expect(plofTooltip("HC", [], ["NON_CAN_SPLICE"])).toContain(`Caveat:\n${reading}`);
   });
 
   it("shows a code it has no reading for as the code itself", () => {
