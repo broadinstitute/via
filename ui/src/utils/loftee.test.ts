@@ -12,23 +12,23 @@ describe("plofTooltip", () => {
         "Low-confidence loss of function (LOFTEE)",
         "",
         "Why low confidence:",
-        "• The LoF variant falls in the last filter_position of the transcript (default = 0.05).",
-        "• The LoF falls in a transcript whose start or stop codons are not known.",
+        "• The variant is near the end of the coding sequence, so the shortened protein may keep its function.",
+        "• The transcript's coding sequence has an undefined start or end.",
       ].join("\n"),
     );
   });
 
   it("lists flags as caveats, singular for one", () => {
     expect(plofTooltip("HC", [], ["SINGLE_EXON"])).toBe(
-      "High-confidence loss of function (LOFTEE)\n\nCaveat:\n• The LoF falls in a single exon transcript.",
+      "High-confidence loss of function (LOFTEE)\n\nCaveat:\n• The variant is in a single-exon transcript.",
     );
     expect(plofTooltip("HC", [], ["PHYLOCSF_WEAK", "NAGNAG_SITE"])).toContain(
-      "Caveats:\n• The LoF falls in an exon that does not exhibit",
+      "Caveats:\n• The exon is weakly conserved across species.",
     );
   });
 
   it("reads NON_CAN_SPLICE as the flag LOFTEE emits it as", () => {
-    expect(plofTooltip("HC", [], ["NON_CAN_SPLICE"])).toContain("• The LoF is a splice variant that falls in a non-canonical");
+    expect(plofTooltip("HC", [], ["NON_CAN_SPLICE"])).toContain("• The variant is at a non-canonical splice site (not GT..AG).");
   });
 
   it("shows a code it has no reading for as the code itself", () => {

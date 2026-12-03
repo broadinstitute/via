@@ -19,31 +19,29 @@
 export type PlofCall = "HC" | "LC";
 
 const FILTERS: Record<string, string> = {
-  END_TRUNC: "Near the end of the coding sequence, so the shortened protein may keep its function.",
+  END_TRUNC: "The variant is near the end of the coding sequence, so the shortened protein may keep its function.",
   INCOMPLETE_CDS: "The transcript's coding sequence has an undefined start or end.",
   EXON_INTRON_UNDEF: "The exon and intron boundaries around the variant can't be determined.",
-  SMALL_INTRON: "Next to an unusually small intron, which may not be spliced normally.",
+  SMALL_INTRON: "The variant is next to an unusually small intron, which may not be spliced normally.",
   ANC_ALLELE: "The alternate allele is the ancestral one, so the variant may restore the ancestral state.",
-  NON_DONOR_DISRUPTING: "Predicted not to disrupt the splice donor site.",
-  NON_ACCEPTOR_DISRUPTING: "Predicted not to disrupt the splice acceptor site.",
+  NON_DONOR_DISRUPTING: "The variant is predicted not to disrupt the splice donor site.",
+  NON_ACCEPTOR_DISRUPTING: "The variant is predicted not to disrupt the splice acceptor site.",
   RESCUE_DONOR: "A nearby donor site may rescue splicing.",
   RESCUE_ACCEPTOR: "A nearby acceptor site may rescue splicing.",
-  GC_TO_GT_DONOR: "Changes a GC donor to the canonical GT, which likely keeps splicing intact.",
-  "5UTR_SPLICE": "A splice variant in the 5' UTR.",
-  "3UTR_SPLICE": "A splice variant in the 3' UTR.",
+  GC_TO_GT_DONOR: "The variant changes a GC donor to the canonical GT, which likely keeps splicing intact.",
+  "5UTR_SPLICE": "The variant is at a splice site in the 5' UTR.",
+  "3UTR_SPLICE": "The variant is at a splice site in the 3' UTR.",
 };
 
 const FLAGS: Record<string, string> = {
-  SINGLE_EXON: "The LoF falls in a single exon transcript.",
-  NAGNAG_SITE: "The LoF is a splice variant that falls into a NAGNAG sequence, which may indicate a frame-restoring splice site.",
+  SINGLE_EXON: "The variant is in a single-exon transcript.",
+  NAGNAG_SITE: "The variant is at a splice site in a NAGNAG sequence, which may indicate a frame-restoring splice site.",
   PHYLOCSF_WEAK: "The exon is weakly conserved across species.",
-  PHYLOCSF_UNLIKELY_ORF:
-    "The LoF falls in an exon that exhibits a pattern of conservation typical of a protein-coding exon, but the " +
-    "reading frame is likely offset.",
-  NON_CAN_SPLICE: "The LoF is a splice variant that falls in a non-canonical splice site (not GT..AG).",
-  NO_EXON_NUMBER: "Variants where no exon number is indicated (apparently because the variant overlaps an intron).",
+  PHYLOCSF_UNLIKELY_ORF: "The exon is conserved like a protein-coding exon, but the reading frame is likely offset.",
+  NON_CAN_SPLICE: "The variant is at a non-canonical splice site (not GT..AG).",
+  NO_EXON_NUMBER: "The variant has no exon number, apparently because it overlaps an intron.",
   PHYLOCSF_TOO_SHORT: "The exon is too short to judge its conservation.",
-  NON_CAN_SPLICE_SURR: "The exon is flanked by non-canonical splice sites."
+  NON_CAN_SPLICE_SURR: "The exon is flanked by non-canonical splice sites.",
 };
 
 const describe = (codes: string[], readings: Record<string, string>) =>
