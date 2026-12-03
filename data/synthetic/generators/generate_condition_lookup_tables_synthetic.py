@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-Generates 3 synthetic BigQuery tables used for the free-text -> condition concept_id ->
-person_id lookup:
+Generates 4 synthetic BigQuery tables used for the free-text -> condition concept_id ->
+person_id lookup, and for the ancestry breakdown of the participants it finds:
 
     cb_criteria           text search + participant-count ranking
     concept_ancestor      descendant expansion
     condition_occurrence  person_id retrieval
+    ancestry_preds        research_id (= person_id) -> predicted genetic ancestry group
 
 Output is newline-delimited JSON (NDJSON) for `bq load`.
 
@@ -22,6 +23,7 @@ import random
 from datetime import date, timedelta
 
 from use_cases import USE_CASES
+from use_cases.common import ANCESTRY_LABELS, ANCESTRY_WEIGHTS
 
 # Small subset of concept IDs
 CONGENITAL_HEART_DISEASE = 9000001
@@ -309,6 +311,68 @@ def assign_persons(rng):
     return assignment
 
 
+# Share of the participants outside every use case who get no ancestry prediction, as in the real
+# data, where some participants have none. Use case participants always have one, so their counts
+# stay exact; the breakdown query has to cope with the rest.
+UNMAPPED_BACKGROUND_FRACTION = 0.01
+
+
+def _with_descendants(concept_id):
+    return {concept_id} | {d for d, _ in ANCESTOR_EDGES.get(concept_id, [])}
+
+
+def build_ancestry_preds(seed, assignment):
+    """
+    One row per participant with a prediction: research_id (the person_id) and a lowercase
+    ancestry_pred_other, named and cased as in the real All of Us ancestry_preds file. The
+    "_other" column is the one that has an "oth" group, matching our seven labels.
+
+    Each use case's participants (its concept plus descendants, the same set a search for it
+    matches) get exactly the ancestry counts the use case declares. Participants in two use cases
+    are labelled first, from groups both still have room for, so both counts can come out exact.
+    Everyone else is drawn from the background mix. Uses its own random stream, so the other
+    tables don't change when this one does.
+    """
+    rng = random.Random(f"{seed}-ancestry")
+    cases = [c for c in USE_CASES if c.ancestry]
+    members = {}   # person_id -> use case keys
+    capacity = {}  # use case key -> label -> participants still to label
+    for case in cases:
+        persons = set()
+        for concept_id in _with_descendants(case.condition.concept_id):
+            persons.update(assignment.get(concept_id, []))
+        if len(persons) != case.condition.participants:
+            raise SystemExit(f"ERROR: use case {case.key}: {len(persons)} participants "
+                             f"generated, {case.condition.participants} declared")
+        for person_id in persons:
+            members.setdefault(person_id, []).append(case.key)
+        capacity[case.key] = dict(case.ancestry)
+
+    labels = {}
+    # Most-shared participants first, then the rest in id order, so the draw is deterministic.
+    for person_id in sorted(members, key=lambda p: (-len(members[p]), p)):
+        keys = members[person_id]
+        room = {l: min(capacity[k].get(l, 0) for k in keys) for l in ANCESTRY_LABELS}
+        options = [l for l in ANCESTRY_LABELS if room[l] > 0]
+        if not options:
+            raise SystemExit(f"ERROR: no ancestry group has room for person {person_id} "
+                             f"in use cases {keys}")
+        label = rng.choices(options, weights=[room[l] for l in options])[0]
+        labels[person_id] = label
+        for k in keys:
+            capacity[k][label] -= 1
+    if any(n for c in capacity.values() for n in c.values()):
+        raise SystemExit(f"ERROR: ancestry counts left unassigned: {capacity}")
+
+    background = sorted({p for ids in assignment.values() for p in ids} - set(members))
+    weights = [ANCESTRY_WEIGHTS[l] for l in ANCESTRY_LABELS]
+    for person_id in background:
+        if rng.random() >= UNMAPPED_BACKGROUND_FRACTION:
+            labels[person_id] = rng.choices(ANCESTRY_LABELS, weights=weights)[0]
+
+    return [{"research_id": p, "ancestry_pred_other": labels[p].lower()} for p in sorted(labels)]
+
+
 def build_condition_occurrence(rng, assignment):
     """
     1-5 occurrence rows per (person, concept), with varied dates, so that
@@ -389,7 +453,9 @@ def main():
 
     cb_rows = build_cb_criteria()
     ancestor_rows = build_concept_ancestor()
-    occurrence_rows = build_condition_occurrence(rng, assign_persons(rng))
+    assignment = assign_persons(rng)
+    occurrence_rows = build_condition_occurrence(rng, assignment)
+    ancestry_rows = build_ancestry_preds(args.seed, assignment)
 
     outputs = [
         ("synthetic_cb_criteria.ndjson", cb_rows, "cb_criteria_schema.json"),
@@ -397,6 +463,7 @@ def main():
          "concept_ancestor_schema.json"),
         ("synthetic_condition_occurrence.ndjson", occurrence_rows,
          "condition_occurrence_schema.json"),
+        ("synthetic_ancestry_preds.ndjson", ancestry_rows, "ancestry_preds_schema.json"),
     ]
     for filename, rows, schema_name in outputs:
         write_ndjson(

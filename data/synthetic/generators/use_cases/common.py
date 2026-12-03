@@ -27,6 +27,9 @@ GNOMAD_AN = {"nfe": 67_950, "afr": 41_528, "amr": 15_292, "asj": 3_470,
              "eas": 5_152, "fin": 10_578, "sas": 4_810, "oth": 2_114}
 
 ANCESTRY_LABELS = ["EUR", "AFR", "AMR", "OTH", "EAS", "SAS", "MID"]
+# Background ancestry mix for participants outside any use case -- the same proportions as the
+# ANCESTRY weights in the API's MockPhenotypeData (themselves from the design mock-ups).
+ANCESTRY_WEIGHTS = {"EUR": 469, "AFR": 192, "AMR": 174, "OTH": 87, "EAS": 32, "SAS": 19, "MID": 5}
 AGE_LABELS = ["18–29", "30–39", "40–49", "50–59", "60–69", "70+"]
 
 # ClinVar review status -> gold stars.
