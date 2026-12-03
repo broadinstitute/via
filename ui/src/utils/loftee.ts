@@ -1,22 +1,7 @@
-// LOFTEE's filter and flag codes, for the pLOF tooltip. A filter is why LOFTEE downgraded a call
-// to low confidence; a flag is a caveat that leaves the call as it is. Codes not listed here are
-// shown as the raw code.
-//
-// Where each description comes from, marked on every entry:
-// - [README]   Verbatim from the "Possible values" lists in the LOFTEE README
-//              (github.com/konradjk/loftee, grch38 branch), with Markdown removed.
-// - [ADAPTED]  Built from README text, but not a quote. Says what was changed.
-// - [OVERVIEW] Not in the README's code lists; taken from its prose overview of filters and flags.
-// - [OLD README] Described in an earlier README revision, but no longer emitted as a filter or flag
-//              by current LOFTEE. Kept because we don't know which version annotated the VAT.
-// - TODO(docs) Commented-out placeholder: a code we may see that LOFTEE never documented. Until it's
-//              filled in and uncommented, the tooltip shows the raw code.
-//
-// Checked against LoF.pm on the grch38 branch: every code current LOFTEE can emit is listed. The
-// VAT's LOFTEE version isn't recorded (docs/vat_table_design_doc.txt doesn't say), so older codes
-// could turn up in real data too.
-
 export type PlofCall = "HC" | "LC";
+
+// The descriptions for these flags and filters are largely taken from the LOFTEE README, with some edits for clarity.
+// Refer to the LOFTEE README in the official repo: https://github.com/konradjk/loftee
 
 const FILTERS: Record<string, string> = {
   END_TRUNC: "The variant is near the end of the coding sequence, so the shortened protein may keep its function.",
