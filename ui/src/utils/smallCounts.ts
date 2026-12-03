@@ -4,32 +4,37 @@
 // reported cells or information ... This includes the use of percentages or other mathematical
 // formulas". The TSV export leaves the workspace, so its rows go through maskSmallCounts first.
 //
+// We've since been told a count of exactly 20 may be reported, so only 1 to 19 is hidden: every
+// "small" below means 1 to 19.
+//
 // Three kinds of cell are hidden:
-// - A count of 1 to the limit, shown as "≤20" (or "≤40" for allele numbers; see below).
+// - A count of 1 up to (not including) its limit, shown as "<20" (or "<40" for allele numbers; see
+//   below).
 // - A count that is above the limit but would let a hidden one be worked out from the others,
 //   shown as "suppressed": AC = 2 × homozygotes + heterozygotes, so if any of those three is
 //   hidden, all three are.
 // - Counts whose difference is a participant count no column holds (see COMPLEMENTS), also
-//   "suppressed" when that difference is 1 to 20:
+//   "suppressed" when that difference is 1 to 19:
 //   - AN / 2 − homozygotes − heterozygotes: called participants who don't carry the variant. AN and
 //     the genotype counts hide together; hiding AN alone wouldn't do, since anyone who knows the
 //     matched cohort's size gets nearly the same figure from it.
 //   - Heterozygotes − P/LP in trans: carriers without a ClinVar P/LP variant on the other allele.
 //     Hiding the in-trans count is enough, and nothing else is computed from it.
-//   - Max-subpopulation AN − AC: the subpopulation's reference alleles. 1 to 20 of them means 1 to
-//     20 participants carry one (exactly one heterozygote, when it's 1). Hiding AC is enough; its AF
+//   - Max-subpopulation AN − AC: the subpopulation's reference alleles. 1 to 19 of them means 1 to
+//     19 participants carry one (exactly one heterozygote, when it's 1). Hiding AC is enough; its AF
 //     goes with it. The matched figures need no such check: there, a small number of reference
 //     alleles means a small heterozygote or homozygous-reference count, which is caught above.
 // - A frequency or odds ratio computed from a hidden count (AF = AC / AN), also "suppressed".
 //
 // Only All of Us figures are masked; gnomAD's are public and stay exact.
 
+/** The smallest participant count that may be reported exactly; 1 up to this is hidden. */
 export const PARTICIPANT_LIMIT = 20;
-/** Every participant contributes two alleles, so an allele number of 40 or less is 20 or fewer people. */
+/** Every participant contributes two alleles, so an allele number under 40 is 19 or fewer people. */
 export const ALLELE_NUMBER_LIMIT = 2 * PARTICIPANT_LIMIT;
 export const SUPPRESSED = "suppressed";
 
-/** Each All of Us count column, and the largest value that must be hidden in it. */
+/** Each All of Us count column, and the smallest value it may show; 1 up to that is hidden. */
 const COUNT_LIMITS: Readonly<Record<string, number>> = {
   aou_max_subpop_ac: PARTICIPANT_LIMIT,
   aou_max_subpop_an: ALLELE_NUMBER_LIMIT,
@@ -46,7 +51,7 @@ interface Complement {
   from: readonly string[];
   /** The count, given those columns' values in the same order. */
   count: (values: number[]) => number;
-  /** What's hidden when the count is 1 to 20: enough that it can no longer be worked out. */
+  /** What's hidden when the count is 1 to 19: enough that it can no longer be worked out. */
   hides: readonly string[];
 }
 
@@ -110,8 +115,8 @@ export function maskSmallCounts(header: readonly string[], values: readonly stri
     const cell = cells.get(column);
     if (cell === undefined || !isCount(cell)) continue;
     const count = Number(cell);
-    if (count >= 1 && count <= limit) {
-      cells.set(column, `≤${limit}`);
+    if (count >= 1 && count < limit) {
+      cells.set(column, `<${limit}`);
       hidden.add(column);
     }
   }
@@ -122,7 +127,7 @@ export function maskSmallCounts(header: readonly string[], values: readonly stri
     const inputs = from.map((column) => cells.get(column));
     if (!inputs.every((cell) => cell !== undefined && isCount(cell))) continue;
     const complement = count(inputs.map(Number));
-    if (complement < 1 || complement > PARTICIPANT_LIMIT) continue;
+    if (complement < 1 || complement >= PARTICIPANT_LIMIT) continue;
     for (const column of hides) {
       const cell = cells.get(column);
       if (hidden.has(column) || cell === undefined || !isCount(cell) || cell === "0") continue;

@@ -97,15 +97,15 @@ describe("VariantsPanel", () => {
     try {
       renderPanel([IN_AOU_ONLY], [MATCHED]);
       const button = screen.getByRole("button", { name: "Export TSV" });
-      expect(button).toHaveAccessibleDescription(/^Counts of 1 to 20 participants will be obfuscated in the file/);
+      expect(button).toHaveAccessibleDescription(/^Counts of 1 to 19 participants will be obfuscated in the file/);
 
       fireEvent.click(button);
       expect(click).toHaveBeenCalled();
       const [header, line] = (await exported!.text()).trim().split("\n").map((text) => text.split("\t"));
       const cell = (column: string) => line[header.indexOf(column)];
       // MATCHED has 2 heterozygotes of 98 alleles: the counts, and the AF that would give them back, are hidden.
-      expect(cell("n_het")).toBe("≤20");
-      expect(cell("filtered_ac")).toBe("≤20");
+      expect(cell("n_het")).toBe("<20");
+      expect(cell("filtered_ac")).toBe("<20");
       expect(cell("filtered_af")).toBe("suppressed");
       expect(cell("odds_ratio")).toBe("suppressed");
       expect(cell("odds_ratio_ci_low")).toBe("suppressed");

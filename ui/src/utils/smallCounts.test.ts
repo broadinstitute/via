@@ -54,10 +54,10 @@ describe("maskSmallCounts", () => {
     expect(maskSmallCounts(HEADER, row())).toEqual(row());
   });
 
-  it("hides participant counts of 1 to 20, including 20, as ≤20", () => {
-    expect(masked({ clinvar_plp_in_trans: "1" }).clinvar_plp_in_trans).toBe("≤20");
-    expect(masked({ clinvar_plp_in_trans: "20" }).clinvar_plp_in_trans).toBe("≤20");
-    expect(masked({ clinvar_plp_in_trans: "21" }).clinvar_plp_in_trans).toBe("21");
+  it("hides participant counts of 1 to 19 as <20, and shows 20, which is allowed", () => {
+    expect(masked({ clinvar_plp_in_trans: "1" }).clinvar_plp_in_trans).toBe("<20");
+    expect(masked({ clinvar_plp_in_trans: "19" }).clinvar_plp_in_trans).toBe("<20");
+    expect(masked({ clinvar_plp_in_trans: "20" }).clinvar_plp_in_trans).toBe("20");
   });
 
   it("shows zero, which the policy allows", () => {
@@ -68,20 +68,20 @@ describe("maskSmallCounts", () => {
     });
   });
 
-  it("hides allele numbers up to 40, since that's 20 or fewer people", () => {
-    expect(masked({ aou_max_subpop_an: "40" }).aou_max_subpop_an).toBe("≤40");
-    expect(masked({ aou_max_subpop_an: "41" }).aou_max_subpop_an).toBe("41");
+  it("hides allele numbers under 40, since that's 19 or fewer people", () => {
+    expect(masked({ aou_max_subpop_an: "39" }).aou_max_subpop_an).toBe("<40");
+    expect(masked({ aou_max_subpop_an: "40" }).aou_max_subpop_an).toBe("40");
   });
 
   it("hides an AF computed from a hidden AC or AN, but not one from public gnomAD figures", () => {
-    expect(masked({ aou_max_subpop_ac: "3" })).toMatchObject({ aou_max_subpop_ac: "≤20", aou_max_subpop_af: "suppressed" });
-    expect(masked({ aou_max_subpop_an: "30" })).toMatchObject({ aou_max_subpop_an: "≤40", aou_max_subpop_af: "suppressed" });
+    expect(masked({ aou_max_subpop_ac: "3" })).toMatchObject({ aou_max_subpop_ac: "<20", aou_max_subpop_af: "suppressed" });
+    expect(masked({ aou_max_subpop_an: "30" })).toMatchObject({ aou_max_subpop_an: "<40", aou_max_subpop_af: "suppressed" });
     expect(masked()).toMatchObject({ gnomad_max_subpop_ac: "5", gnomad_max_subpop_an: "30" });
   });
 
   it("hides the matched AF and the odds ratio when the matched AC or AN is hidden, in any form", () => {
     expect(masked({ filtered_an: "36" })).toMatchObject({
-      filtered_an: "≤40",
+      filtered_an: "<40",
       filtered_af: "suppressed",
       odds_ratio: "suppressed",
     });
@@ -96,7 +96,7 @@ describe("maskSmallCounts", () => {
   it("hides AC, het and hom together when any one is small, so none can be worked out", () => {
     // 2 × 3 + 30 = 36: the small hom count would follow from AC and het.
     expect(masked({ n_homalt: "3", n_het: "30", filtered_ac: "36" })).toMatchObject({
-      n_homalt: "≤20",
+      n_homalt: "<20",
       n_het: "suppressed",
       filtered_ac: "suppressed",
       filtered_af: "suppressed",
@@ -104,7 +104,7 @@ describe("maskSmallCounts", () => {
     });
   });
 
-  it("hides AN and the genotype counts when they'd give away 1 to 20 homozygous-reference participants", () => {
+  it("hides AN and the genotype counts when they'd give away 1 to 19 homozygous-reference participants", () => {
     // 100 / 2 − 21 − 25 = 4 called participants without the variant, though every figure is over 20.
     expect(masked({ filtered_an: "100", n_homalt: "21", n_het: "25", filtered_ac: "67" })).toMatchObject({
       filtered_an: "suppressed",
@@ -114,9 +114,9 @@ describe("maskSmallCounts", () => {
       filtered_af: "suppressed",
       odds_ratio: "suppressed",
     });
-    // 20 is still hidden; 21, or 0 (every called participant a carrier), is allowed.
-    expect(masked({ filtered_an: "142", n_homalt: "21", n_het: "30" }).filtered_an).toBe("suppressed");
-    expect(masked({ filtered_an: "144", n_homalt: "21", n_het: "30" }).filtered_an).toBe("144");
+    // 19 is still hidden; 20, or 0 (every called participant a carrier), is allowed.
+    expect(masked({ filtered_an: "140", n_homalt: "21", n_het: "30" }).filtered_an).toBe("suppressed");
+    expect(masked({ filtered_an: "142", n_homalt: "21", n_het: "30" }).filtered_an).toBe("142");
     expect(masked({ filtered_an: "102", n_homalt: "21", n_het: "30" }).filtered_an).toBe("102");
   });
 
@@ -130,7 +130,7 @@ describe("maskSmallCounts", () => {
     });
   });
 
-  it("hides the in-trans count when it would give away 1 to 20 heterozygotes without one", () => {
+  it("hides the in-trans count when it would give away 1 to 19 heterozygotes without one", () => {
     // 30 − 25 = 5 heterozygotes without a P/LP variant in trans, though both counts are over 20.
     expect(
       masked({ filtered_an: "1000", filtered_ac: "30", n_homalt: "0", n_het: "30", clinvar_plp_in_trans: "25" }),
@@ -142,22 +142,22 @@ describe("maskSmallCounts", () => {
       filtered_af: "0.0720",
       odds_ratio: "4.381",
     });
-    // 20 is still hidden; 21, or 0 (every heterozygote has one), is allowed.
-    expect(masked({ n_het: "45", clinvar_plp_in_trans: "25" }).clinvar_plp_in_trans).toBe("suppressed");
-    expect(masked({ n_het: "46", clinvar_plp_in_trans: "25" }).clinvar_plp_in_trans).toBe("25");
+    // 19 is still hidden; 20, or 0 (every heterozygote has one), is allowed.
+    expect(masked({ n_het: "44", clinvar_plp_in_trans: "25" }).clinvar_plp_in_trans).toBe("suppressed");
+    expect(masked({ n_het: "45", clinvar_plp_in_trans: "25" }).clinvar_plp_in_trans).toBe("25");
     expect(masked({ n_het: "60", clinvar_plp_in_trans: "60" }).clinvar_plp_in_trans).toBe("60");
   });
 
-  it("hides the max-subpopulation AC and AF when AN − AC gives away 1 to 20 reference-allele carriers", () => {
+  it("hides the max-subpopulation AC and AF when AN − AC gives away 1 to 19 reference-allele carriers", () => {
     // 100 − 99 = 1 reference allele: exactly one heterozygote, though both counts are over 20.
     expect(masked({ aou_max_subpop_ac: "99", aou_max_subpop_an: "100", aou_max_subpop_af: "0.990000" })).toMatchObject({
       aou_max_subpop_ac: "suppressed",
       aou_max_subpop_af: "suppressed",
       aou_max_subpop_an: "100",
     });
-    // 20 is still hidden; 21, or 0 (the variant fixed in the subpopulation), is allowed.
-    expect(masked({ aou_max_subpop_ac: "80", aou_max_subpop_an: "100" }).aou_max_subpop_ac).toBe("suppressed");
-    expect(masked({ aou_max_subpop_ac: "79", aou_max_subpop_an: "100" }).aou_max_subpop_ac).toBe("79");
+    // 19 is still hidden; 20, or 0 (the variant fixed in the subpopulation), is allowed.
+    expect(masked({ aou_max_subpop_ac: "81", aou_max_subpop_an: "100" }).aou_max_subpop_ac).toBe("suppressed");
+    expect(masked({ aou_max_subpop_ac: "80", aou_max_subpop_an: "100" }).aou_max_subpop_ac).toBe("80");
     expect(masked({ aou_max_subpop_ac: "100", aou_max_subpop_an: "100" }).aou_max_subpop_ac).toBe("100");
   });
 
@@ -171,8 +171,8 @@ describe("maskSmallCounts", () => {
   it("keeps a zero in a linked group showing", () => {
     expect(masked({ n_homalt: "0", n_het: "7", filtered_ac: "7" })).toMatchObject({
       n_homalt: "0",
-      n_het: "≤20",
-      filtered_ac: "≤20",
+      n_het: "<20",
+      filtered_ac: "<20",
     });
   });
 
