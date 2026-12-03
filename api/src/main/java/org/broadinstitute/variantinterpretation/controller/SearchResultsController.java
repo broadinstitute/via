@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.broadinstitute.variantinterpretation.datasource.AncestryService;
 import org.broadinstitute.variantinterpretation.datasource.ConditionLookupService;
 import org.broadinstitute.variantinterpretation.datasource.MockPhenotypeData;
 import org.broadinstitute.variantinterpretation.datasource.PhenotypeFixtures;
@@ -26,28 +27,32 @@ public class SearchResultsController implements SearchApi {
 
   private final VatLookupService vatLookup;
   private final ConditionLookupService conditionLookup;
+  private final AncestryService ancestry;
   private final PhenotypeFixtures phenotypeFixtures;
   private final QueryUsageMeter usage;
 
   public SearchResultsController(
       VatLookupService vatLookup,
       ConditionLookupService conditionLookup,
+      AncestryService ancestry,
       PhenotypeFixtures phenotypeFixtures,
       QueryUsageMeter usage) {
     this.vatLookup = vatLookup;
     this.conditionLookup = conditionLookup;
+    this.ancestry = ancestry;
     this.phenotypeFixtures = phenotypeFixtures;
     this.usage = usage;
   }
 
-  // cohortVariants and conditionSearch are the parts of this response backed by real queries:
-  // cohortVariants against the VAT, conditionSearch against cb_criteria / concept_ancestor /
-  // condition_occurrence. The VAT holds only variant-level annotation -- no phenotype,
-  // participant, ancestry or age data -- so the breakdowns and filteredVariants are still served
-  // from MockPhenotypeData until a genotype-level data source exists. They're scaled to the
-  // picked conditions' real participant count -- participants with any of them -- standing in
-  // for data about those participants, and left empty when they matched nobody. A demo use
-  // case's condition, picked on its own, gets its own curated breakdowns and per-variant counts
+  // cohortVariants, conditionSearch and ancestryBreakdown are the parts of this response backed by
+  // real queries: cohortVariants against the VAT, conditionSearch against cb_criteria /
+  // concept_ancestor / condition_occurrence, and ancestryBreakdown by joining those same matched
+  // participants to ancestry_preds. The VAT holds only variant-level annotation -- no phenotype,
+  // participant or age data -- so the age breakdown and filteredVariants are still served from
+  // MockPhenotypeData until a genotype-level data source exists. They're scaled to the picked
+  // conditions' real participant count -- participants with any of them -- standing in for data
+  // about those participants, and left empty when they matched nobody. A demo use case's
+  // condition, picked on its own, gets its own curated age breakdown and per-variant counts
   // instead (PhenotypeFixtures).
   @Override
   public ResponseEntity<SearchResultsResponse> searchResults(
@@ -84,10 +89,7 @@ public class SearchResultsController implements SearchApi {
     Map<String, MockPhenotypeData.CuratedCounts> curated =
         useCase.map(PhenotypeFixtures.UseCase::variants).orElse(Map.of());
     return response
-        .ancestryBreakdown(
-            useCase
-                .map(u -> MockPhenotypeData.ancestryBreakdown(u.ancestry(), participants))
-                .orElseGet(() -> MockPhenotypeData.ancestryBreakdown(participants)))
+        .ancestryBreakdown(ancestry.breakdown(matchedIds))
         .ageBreakdown(
             useCase
                 .map(u -> MockPhenotypeData.ageBreakdown(u.age(), participants))

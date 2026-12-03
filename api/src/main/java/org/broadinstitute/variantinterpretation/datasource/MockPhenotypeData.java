@@ -17,8 +17,9 @@ import org.broadinstitute.variantinterpretation.util.VariantIds;
 /**
  * Stand-in phenotype/participant data for the phenotype-matched half of the search results.
  *
- * <p>None of this is real. The VAT is a variant-transcript aggregate table with no participant,
- * phenotype, ancestry, or age data in it at all -- and per the VAT design doc it never will have
+ * <p>None of this is real. (Ancestry used to be made up here too; it's queried now -- see
+ * AncestryService -- and the ancestry methods below are only left over from then.) The VAT is a
+ * variant-transcript aggregate table with no participant, phenotype, ancestry, or age data in it at all -- and per the VAT design doc it never will have
  * (see docs/vat_schema_mapping.md), so the phenotype-matched panels need a genotype-level data
  * source that doesn't exist yet. Until it does, this makes those panels demo-able: the picked
  * condition's real participant count is split across made-up ancestry and age groups, and each
@@ -48,13 +49,13 @@ public final class MockPhenotypeData {
   // participants the picked condition really matched, so the donut agrees with that count.
   private static final List<Weight> ANCESTRY =
       List.of(
-          new Weight("EUR", 469, "#F9C854"),
-          new Weight("AFR", 192, "#2078B4"),
-          new Weight("AMR", 174, "#6DACE4"),
-          new Weight("OTH", 87, "#B3AEAD"),
-          new Weight("EAS", 32, "#A27BD7"),
-          new Weight("SAS", 19, "#8CCA90"),
-          new Weight("MID", 5, "#CB2D4C"));
+          new Weight("EUR", 469, AncestryService.color("EUR")),
+          new Weight("AFR", 192, AncestryService.color("AFR")),
+          new Weight("AMR", 174, AncestryService.color("AMR")),
+          new Weight("OTH", 87, AncestryService.color("OTH")),
+          new Weight("EAS", 32, AncestryService.color("EAS")),
+          new Weight("SAS", 19, AncestryService.color("SAS")),
+          new Weight("MID", 5, AncestryService.color("MID")));
 
   private static final List<Weight> AGE =
       List.of(
@@ -151,7 +152,7 @@ public final class MockPhenotypeData {
 
   // Percent is derived from the count rather than carried alongside it, so the donut and its
   // legend can't disagree.
-  private static BreakdownSegment segment(String label, int count, String color, int participants) {
+  static BreakdownSegment segment(String label, int count, String color, int participants) {
     BigDecimal percent =
         BigDecimal.valueOf(100L * count).divide(BigDecimal.valueOf(participants), 1, RoundingMode.HALF_UP);
     return new BreakdownSegment().label(label).count(count).percent(percent).color(color);

@@ -6,6 +6,7 @@ import java.util.List;
 
 import org.broadinstitute.variantinterpretation.datasource.BigQueryProperties;
 import org.broadinstitute.variantinterpretation.datasource.BigQueryService;
+import org.broadinstitute.variantinterpretation.datasource.AncestryService;
 import org.broadinstitute.variantinterpretation.datasource.ConditionLookupService;
 import org.broadinstitute.variantinterpretation.datasource.DataSourceCatalog;
 import org.broadinstitute.variantinterpretation.datasource.QueryUsageMeter;
@@ -49,6 +50,7 @@ public class SystemController implements SystemApi {
     List<TableId> tables = new ArrayList<>();
     tables.add(properties.vatTable());
     ConditionLookupService.CDR_TABLES.forEach(t -> tables.add(properties.cdrTable(t)));
+    tables.add(properties.cdrTable(AncestryService.ANCESTRY_PREDS));
 
     List<TableStatus> statuses = tables.stream().map(bigQuery::checkAccess).toList();
     return ResponseEntity.ok(

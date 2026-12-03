@@ -386,23 +386,24 @@ components:
         conditionSearch:
           nullable: true
           description: >-
-            Null when no conditionConceptIds were given. Unlike the breakdowns
+            Null when no conditionConceptIds were given. Unlike ageBreakdown
             and filteredVariants, this is backed by real queries against
             cb_criteria, concept_ancestor and condition_occurrence.
           allOf:
             - $ref: "#/components/schemas/ConditionSearch"
         ancestryBreakdown:
           description: >-
-            Mock data: there's no participant-level data source behind it yet,
-            so the groups are made up, as are ageBreakdown and filteredVariants.
-            The counts do sum to conditionSearch.participantCount, the real
+            Real data: the participants matching conditionSearch, grouped by
+            their predicted ancestry (the All of Us ancestry_preds table). A
+            matched participant with no prediction is counted as "Unknown", so
+            the counts sum to conditionSearch.participantCount, the real
             count, and percent is each count's share of it. Empty unless that
-            count is above zero; groups that round to nobody are left out.
+            count is above zero; groups nobody belongs to are left out.
           type: array
           items:
             $ref: "#/components/schemas/BreakdownSegment"
         ageBreakdown:
-          description: Mock data, on the same participants as ancestryBreakdown.
+          description: Mock data, on the same participants as ancestryBreakdown, made up.
           type: array
           items:
             $ref: "#/components/schemas/BreakdownSegment"
@@ -412,10 +413,10 @@ components:
             $ref: "#/components/schemas/CohortVariant"
         filteredVariants:
           description: >-
-            Mock data (see ancestryBreakdown), one entry per cohortVariants
+            Mock data (see ageBreakdown), one entry per cohortVariants
             entry and in the same order, generated for a cohort of
             conditionSearch.participantCount participants. Empty when
-            ancestryBreakdown is.
+            ageBreakdown is.
           type: array
           items:
             $ref: "#/components/schemas/FilteredVariant"
