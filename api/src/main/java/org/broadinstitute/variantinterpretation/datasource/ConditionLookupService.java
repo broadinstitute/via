@@ -52,8 +52,8 @@ public class ConditionLookupService {
 
   // Fixed CDR table names; only the dataset varies. See BigQueryProperties#cdrTable(String).
   private static final String CB_CRITERIA = "cb_criteria";
-  private static final String CONCEPT_ANCESTOR = "concept_ancestor";
-  private static final String CONDITION_OCCURRENCE = "condition_occurrence";
+  static final String CONCEPT_ANCESTOR = "concept_ancestor";
+  static final String CONDITION_OCCURRENCE = "condition_occurrence";
 
   /** Every CDR table this service queries, for the access check in SystemController. */
   public static final List<String> CDR_TABLES =

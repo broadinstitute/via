@@ -49,7 +49,8 @@ class SystemControllerTest {
             "test-project.test_dataset.v1",
             "cdr-project.test_cdr.cb_criteria",
             "cdr-project.test_cdr.concept_ancestor",
-            "cdr-project.test_cdr.condition_occurrence");
+            "cdr-project.test_cdr.condition_occurrence",
+            "cdr-project.test_cdr.ancestry_preds");
     assertThat(response.getBody().getTables()).allMatch(TableStatus::getAccessible);
   }
 
@@ -76,7 +77,8 @@ class SystemControllerTest {
                 "Table does not exist, or is not visible to user."),
             tuple("cdr-project.test_cdr.cb_criteria", true, null),
             tuple("cdr-project.test_cdr.concept_ancestor", false, "Access Denied"),
-            tuple("cdr-project.test_cdr.condition_occurrence", true, null));
+            tuple("cdr-project.test_cdr.condition_occurrence", true, null),
+            tuple("cdr-project.test_cdr.ancestry_preds", true, null));
   }
 
   /** HPO is the one source that ships inside VIA, so its version comes from the ontology file. */

@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import org.broadinstitute.variantinterpretation.controller.SearchResultsController;
+import org.broadinstitute.variantinterpretation.datasource.AncestryService;
 import org.broadinstitute.variantinterpretation.datasource.ConditionLookupService;
 import org.broadinstitute.variantinterpretation.datasource.MockPhenotypeData;
 import org.broadinstitute.variantinterpretation.datasource.PhenotypeFixtures;
@@ -48,8 +49,13 @@ class SearchResultsControllerTest {
   private final ConditionLookupService conditionLookup = mock(ConditionLookupService.class);
   private final PhenotypeFixtures fixtures = mock(PhenotypeFixtures.class);
   private final QueryUsageMeter usage = mock(QueryUsageMeter.class);
+  private final AncestryService ancestry = mock(AncestryService.class);
   private final SearchResultsController controller =
-      new SearchResultsController(vatLookup, conditionLookup, fixtures, usage);
+      new SearchResultsController(vatLookup, conditionLookup, ancestry, fixtures, usage);
+
+  private static BreakdownSegment segment(String label, int count) {
+    return new BreakdownSegment().label(label).count(count).percent(BigDecimal.ZERO).color("#000000");
+  }
 
   private static CohortVariant annotated(String vid) {
     return new CohortVariant().variant(vid).annotated(true).gene("MYH7").aouAllAf(new BigDecimal("0.001")).aouAllAc(200).aouAllAn(200_000);
@@ -142,18 +148,22 @@ class SearchResultsControllerTest {
     assertThat(nobody.getFilteredVariants()).isEmpty();
 
     verify(fixtures, never()).forConditions(anyList(), anyInt());
+    verify(ancestry, never()).breakdown(anyList());
   }
 
-  /** Matched participants with no demo fixture: generated breakdowns at that count, stats for every variant. */
+  /** Matched participants with no demo fixture: real ancestry, a generated age split at that count, stats for every variant. */
   @Test
   void fillsThePhenotypeHalfFromGeneratedDataScaledToTheMatchedCount() {
     when(conditionLookup.search(List.of(HCM, TETRALOGY)))
         .thenReturn(resolved(260, concept(HCM, "Hypertrophic cardiomyopathy", 214), concept(TETRALOGY, "Tetralogy of Fallot", 49)));
+    when(ancestry.breakdown(List.of(HCM, TETRALOGY))).thenReturn(List.of(segment("EUR", 200), segment("Unknown", 60)));
 
     SearchResultsResponse response = search(List.of("1-1-A-G", "2-2-C-T"), List.of(HCM, TETRALOGY));
 
     verify(fixtures).forConditions(List.of(HCM, TETRALOGY), 260);
-    assertThat(response.getAncestryBreakdown().stream().mapToInt(BreakdownSegment::getCount).sum()).isEqualTo(260);
+    assertThat(response.getAncestryBreakdown())
+        .extracting(BreakdownSegment::getLabel, BreakdownSegment::getCount)
+        .containsExactly(tuple("EUR", 200), tuple("Unknown", 60));
     assertThat(response.getAgeBreakdown().stream().mapToInt(BreakdownSegment::getCount).sum()).isEqualTo(260);
     assertThat(response.getFilteredVariants())
         .extracting(FilteredVariant::getVariant, FilteredVariant::getHasStats)
@@ -161,7 +171,10 @@ class SearchResultsControllerTest {
     assertThat(response.getFilteredVariants()).allSatisfy(v -> assertThat(v.getCohortAn().orElseThrow()).isEqualTo(520));
   }
 
-  /** A demo use case's condition on its own gets its curated breakdowns and per-variant counts instead. */
+  /**
+   * A demo use case's condition on its own gets its curated age breakdown and per-variant counts
+   * instead. Ancestry isn't curated any more: it's queried, for the use case as for any search.
+   */
   @Test
   void prefersADemoFixtureWhenOneAppliesToTheSearch() {
     when(conditionLookup.search(List.of(HCM))).thenReturn(resolved(10, concept(HCM, "Hypertrophic cardiomyopathy", 10)));
@@ -173,13 +186,14 @@ class SearchResultsControllerTest {
             List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)),
             Map.of("1-1-A-G", new MockPhenotypeData.CuratedCounts(4, 1, 1)));
     when(fixtures.forConditions(List.of(HCM), 10)).thenReturn(Optional.of(useCase));
+    when(ancestry.breakdown(List.of(HCM))).thenReturn(List.of(segment("EUR", 6), segment("AFR", 4)));
     when(vatLookup.lookup(anyList())).thenReturn(List.of(annotated("1-1-A-G"), annotated("2-2-C-T")));
 
     SearchResultsResponse response = controller.searchResults(List.of("1-1-A-G", "2-2-C-T"), List.of(HCM)).getBody();
 
     assertThat(response.getAncestryBreakdown())
         .extracting(BreakdownSegment::getLabel, BreakdownSegment::getCount)
-        .containsExactly(tuple("EUR", 7), tuple("AFR", 3));
+        .containsExactly(tuple("EUR", 6), tuple("AFR", 4));
     assertThat(response.getAgeBreakdown()).extracting(BreakdownSegment::getLabel).containsExactly("18–29", "70+");
     FilteredVariant curated = response.getFilteredVariants().get(0);
     assertThat(curated.getCohortAc().orElseThrow()).isEqualTo(4);
