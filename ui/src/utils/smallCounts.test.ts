@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maskSmallCounts } from "./smallCounts";
+import { COHORT_WIDE, maskSmallCounts } from "./smallCounts";
 
 const HEADER = [
   "variant",
@@ -44,8 +44,8 @@ function row(cells: Record<string, string> = {}): string[] {
 }
 
 /** The masked row as a column → cell map, for readable assertions. */
-function masked(cells: Record<string, string> = {}): Record<string, string> {
-  const values = maskSmallCounts(HEADER, row(cells));
+function masked(cells: Record<string, string> = {}, known: Record<string, string> = {}): Record<string, string> {
+  const values = maskSmallCounts(HEADER, row(cells), known);
   return Object.fromEntries(HEADER.map((column, index) => [column, values[index]]));
 }
 
@@ -95,12 +95,42 @@ describe("maskSmallCounts", () => {
 
   it("hides AC, het and hom together when any one is small, so none can be worked out", () => {
     // 2 × 3 + 30 = 36: the small hom count would follow from AC and het.
+    // The small one is labelled "suppressed" too, so the labels don't tell it apart from the rest.
     expect(masked({ n_homalt: "3", n_het: "30", filtered_ac: "36" })).toMatchObject({
-      n_homalt: "<20",
+      n_homalt: "suppressed",
       n_het: "suppressed",
       filtered_ac: "suppressed",
       filtered_af: "suppressed",
       odds_ratio: "suppressed",
+    });
+  });
+
+  it("gives a linked group one label, so mixed labels can't pin a count with the participants called", () => {
+    // 42 / 2 = 21 called. Labelled "suppressed" (≥ 20) and "<20" (1 to 19), homozygotes and
+    // heterozygotes could only be 20 and 1. As one label, each says only "not zero".
+    expect(
+      masked({ filtered_an: "42", n_homalt: "20", n_het: "1", filtered_ac: "41", clinvar_plp_in_trans: "0" }),
+    ).toMatchObject({
+      filtered_an: "42",
+      n_homalt: "suppressed",
+      n_het: "suppressed",
+      filtered_ac: "suppressed",
+      filtered_af: "suppressed",
+      odds_ratio: "suppressed",
+      clinvar_plp_in_trans: "0",
+    });
+  });
+
+  it("hides the in-trans count when the heterozygotes are hidden, since it's a floor on them", () => {
+    // In trans = 20 would put heterozygotes at ≥ 20; with homozygotes ≥ 1 and 21 called, that's
+    // exactly 20 heterozygotes and 1 homozygote.
+    expect(
+      masked({ filtered_an: "42", n_homalt: "1", n_het: "20", filtered_ac: "22", clinvar_plp_in_trans: "20" }),
+    ).toMatchObject({
+      n_homalt: "suppressed",
+      n_het: "suppressed",
+      filtered_ac: "suppressed",
+      clinvar_plp_in_trans: "suppressed",
     });
   });
 
@@ -166,6 +196,59 @@ describe("maskSmallCounts", () => {
     expect(
       masked({ ...matchedNa, clinvar_plp_in_trans: "n/a", odds_ratio: "n/a", odds_ratio_ci_low: "n/a", odds_ratio_ci_high: "n/a", aou_max_subpop_ac: "99", aou_max_subpop_an: "100" }),
     ).toMatchObject({ aou_max_subpop_ac: "suppressed", aou_max_subpop_af: "suppressed", filtered_ac: "n/a", odds_ratio: "n/a" });
+  });
+
+  it("hides an AC whose AN is hidden, since it would pin the AN down", () => {
+    // AN < 40 and AC = 38 leave only AN = 38 (an autosomal AN is even): exactly 19 participants.
+    expect(masked({ aou_max_subpop_ac: "38", aou_max_subpop_an: "38", aou_max_subpop_af: "1.000000" })).toMatchObject({
+      aou_max_subpop_ac: "suppressed",
+      aou_max_subpop_an: "<40",
+      aou_max_subpop_af: "suppressed",
+    });
+    // The matched pair too, even with no genotype counts to hide AC through.
+    expect(
+      masked({ filtered_ac: "38", filtered_an: "38", n_homalt: "n/a", n_het: "n/a", clinvar_plp_in_trans: "n/a" }),
+    ).toMatchObject({ filtered_ac: "suppressed", filtered_an: "<40", filtered_af: "suppressed", odds_ratio: "suppressed" });
+    // A zero AC bounds nothing, so it stays.
+    expect(masked({ aou_max_subpop_ac: "0", aou_max_subpop_an: "30" }).aou_max_subpop_ac).toBe("0");
+  });
+
+  it("hides the matched AC when the cohort-wide AC leaves 1 to 19 alternate alleles outside the group", () => {
+    // 100 − 95 = 5 unmatched alternate alleles, though every exported figure is over 20.
+    const known = { [COHORT_WIDE.ac]: "100", [COHORT_WIDE.an]: "24000" };
+    expect(
+      masked({ filtered_ac: "95", filtered_an: "1000", n_homalt: "0", n_het: "95", clinvar_plp_in_trans: "0" }, known),
+    ).toMatchObject({
+      filtered_ac: "suppressed",
+      n_het: "suppressed",
+      n_homalt: "0",
+      filtered_an: "1000",
+      filtered_af: "suppressed",
+      odds_ratio: "suppressed",
+      odds_ratio_ci_low: "suppressed",
+      odds_ratio_ci_high: "suppressed",
+    });
+    // 19 is still hidden; 20, or 0 (every carrier allele in the group), is allowed.
+    const ac = (cohortAc: string) =>
+      masked({ filtered_ac: "95", n_homalt: "0", n_het: "95" }, { [COHORT_WIDE.ac]: cohortAc }).filtered_ac;
+    expect(ac("114")).toBe("suppressed");
+    expect(ac("115")).toBe("95");
+    expect(ac("95")).toBe("95");
+  });
+
+  it("hides the matched AN when the cohort-wide AN leaves 1 to 19 participants called outside the group", () => {
+    const an = (cohortAn: string) => masked({}, { [COHORT_WIDE.an]: cohortAn });
+    // (1036 − 1000) / 2 = 18 participants; the AF and odds ratio computed from AN go too.
+    expect(an("1036")).toMatchObject({ filtered_an: "suppressed", filtered_af: "suppressed", odds_ratio: "suppressed" });
+    // 1 allele (a man on chrX) counts as a person; 40 alleles is 20, which is allowed.
+    expect(an("1001").filtered_an).toBe("suppressed");
+    expect(an("1040").filtered_an).toBe("1000");
+  });
+
+  it("checks against cohort-wide counts without writing them out", () => {
+    const values = maskSmallCounts(HEADER, row(), { [COHORT_WIDE.ac]: "5000", [COHORT_WIDE.an]: "24000" });
+    expect(values).toEqual(row());
+    expect(values).not.toContain("5000");
   });
 
   it("keeps a zero in a linked group showing", () => {

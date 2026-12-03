@@ -118,6 +118,33 @@ describe("VariantsPanel", () => {
     }
   });
 
+  it("checks the export against the cohort-wide counts, which it doesn't include", async () => {
+    let exported: Blob | undefined;
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: (blob: Blob) => ((exported = blob), "blob:export"),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      // 50 − 40 = 10 alternate alleles outside the matched group.
+      const cohort: AnnotatedCohortVariant = { ...IN_AOU_ONLY, aouAllAc: 50, aouAllAn: 24000 };
+      const matched: FilteredVariantRow = { ...MATCHED, cohortAc: 40, cohortAn: 1000, cohortAf: 0.04, heterozygotes: 40 };
+      renderPanel([cohort], [matched]);
+      fireEvent.click(screen.getByRole("button", { name: "Export TSV" }));
+      const text = await exported!.text();
+      const [header, line] = text.trim().split("\n").map((row) => row.split("\t"));
+      expect(line[header.indexOf("filtered_ac")]).toBe("suppressed");
+      expect(line[header.indexOf("n_het")]).toBe("suppressed");
+      expect(header).not.toContain("aou_all_ac");
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("exports the odds ratio and 95% interval Review reports, against the rest of the cohort", async () => {
     let exported: Blob | undefined;
     vi.stubGlobal(

@@ -16,7 +16,7 @@ import { computeEnrichment } from "../../utils/statistics";
 import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
 import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
 import { describeAlternatives } from "../../utils/phenotypes";
-import { maskSmallCounts } from "../../utils/smallCounts";
+import { COHORT_WIDE, maskSmallCounts } from "../../utils/smallCounts";
 import { isParseableVariant } from "../../utils/variants";
 import { AOU_SUBPOP_CODES, GNOMAD_SUBPOP_CODES } from "../../utils/subpopulations";
 import Clickable from "../common/Clickable";
@@ -583,6 +583,19 @@ function tsvOddsRatio(row: MergedVariantRow, na: string): [string, string, strin
   return [tsvStatistic(oddsRatio), ci ? tsvStatistic(ci[0]) : na, ci ? tsvStatistic(ci[1]) : na];
 }
 
+/**
+ * The row's cohort-wide All of Us AC and AN, which the export doesn't include but anyone with access
+ * can look up: the masker checks the matched figures against them (see utils/smallCounts).
+ */
+function cohortWideCounts(row: MergedVariantRow): Record<string, string> {
+  const { cohort } = row;
+  if (!cohort.annotated) return {};
+  return {
+    ...(cohort.aouAllAc !== null && { [COHORT_WIDE.ac]: String(cohort.aouAllAc) }),
+    ...(cohort.aouAllAn !== null && { [COHORT_WIDE.an]: String(cohort.aouAllAn) }),
+  };
+}
+
 /** Every column's value for one row, in table order, for the TSV export. */
 function rowToTsvValues(row: MergedVariantRow): string[] {
   const { cohort } = row;
@@ -1059,7 +1072,7 @@ export default function VariantsPanel({
 
   function handleExport() {
     // Small All of Us counts can't leave the workspace exactly; see utils/smallCounts.
-    const lines = rows.map((row) => maskSmallCounts(TSV_HEADER, rowToTsvValues(row)).join("\t"));
+    const lines = rows.map((row) => maskSmallCounts(TSV_HEADER, rowToTsvValues(row), cohortWideCounts(row)).join("\t"));
     downloadTsv("variant_results.tsv", [TSV_HEADER.join("\t"), ...lines].join("\n") + "\n");
   }
 

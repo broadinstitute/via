@@ -10,9 +10,19 @@
 // Three kinds of cell are hidden:
 // - A count of 1 up to (not including) its limit, shown as "<20" (or "<40" for allele numbers; see
 //   below).
+// - An AC whose AN is hidden, shown as "suppressed". A hidden AN is under 40, and AC can't exceed
+//   it, so a shown AC (20 or more) pins AN to a narrow range: AC = 38 leaves only AN = 38, since an
+//   autosomal AN is even, which is exactly 19 participants. Only AC can do this; every participant
+//   count in a group of 19 or fewer is already hidden.
+//   The in-trans count is held the same way by heterozygotes: it can't exceed them, so a shown
+//   in-trans count is a floor on hidden heterozygotes, and goes when they do.
 // - A count that is above the limit but would let a hidden one be worked out from the others,
 //   shown as "suppressed": AC = 2 × homozygotes + heterozygotes, so if any of those three is
-//   hidden, all three are.
+//   hidden, all three are. Once any of them is "suppressed", so are its "<20" ones: mixed labels
+//   are bounds ("<20" is 1 to 19, "suppressed" beside it is 20 or more), and with the called
+//   participants (AN / 2) or the matched cohort's size they can pin a count exactly. AN = 42,
+//   homozygotes 20, heterozygotes 1 would read 21 people, ≥ 20 and 1 to 19: exactly 1. One label
+//   says only "not zero", which pins nothing.
 // - Counts whose difference is a participant count no column holds (see COMPLEMENTS), also
 //   "suppressed" when that difference is 1 to 19:
 //   - AN / 2 − homozygotes − heterozygotes: called participants who don't carry the variant. AN and
@@ -24,6 +34,11 @@
 //     19 participants carry one (exactly one heterozygote, when it's 1). Hiding AC is enough; its AF
 //     goes with it. The matched figures need no such check: there, a small number of reference
 //     alleles means a small heterozygote or homozygous-reference count, which is caught above.
+//   - Cohort-wide AC − matched AC: alternate alleles outside the matched group (an unmatched AC of
+//     1 is exactly one heterozygote). Cohort-wide AN − matched AN, halved: participants called
+//     outside the group. The cohort-wide counts aren't in the file, but anyone with access can
+//     look them up, so the caller passes them in (see COHORT_WIDE). Hiding the matched AC, or AN,
+//     is enough; linking and the derived rule take the rest.
 // - A frequency or odds ratio computed from a hidden count (AF = AC / AN), also "suppressed".
 //
 // Only All of Us figures are masked; gnomAD's are public and stay exact.
@@ -45,6 +60,13 @@ const COUNT_LIMITS: Readonly<Record<string, number>> = {
   clinvar_plp_in_trans: PARTICIPANT_LIMIT,
 };
 
+/** Each count and the count it can't exceed: when that one is hidden, so is this one. */
+const BOUNDED_BY: Readonly<Record<string, string>> = {
+  aou_max_subpop_ac: "aou_max_subpop_an",
+  filtered_ac: "filtered_an",
+  clinvar_plp_in_trans: "n_het",
+};
+
 /** A participant count no column holds, but which follows from the ones that do. */
 interface Complement {
   /** The columns it's worked out from, all of which must be exact counts. */
@@ -54,6 +76,12 @@ interface Complement {
   /** What's hidden when the count is 1 to 19: enough that it can no longer be worked out. */
   hides: readonly string[];
 }
+
+/**
+ * Cohort-wide All of Us counts that aren't exported but can be looked up, so complements are
+ * worked out against them. Pass them as `known` to maskSmallCounts; they're never written out.
+ */
+export const COHORT_WIDE = { ac: "aou_all_ac", an: "aou_all_an" } as const;
 
 const COMPLEMENTS: readonly Complement[] = [
   {
@@ -78,6 +106,20 @@ const COMPLEMENTS: readonly Complement[] = [
     count: ([an, ac]) => an - ac,
     hides: ["aou_max_subpop_ac"],
   },
+  {
+    // Alternate alleles outside the matched group. Hiding the matched AC hides the genotype counts
+    // linked to it, and the AF and odds ratio computed from it.
+    from: [COHORT_WIDE.ac, "filtered_ac"],
+    count: ([cohort, matched]) => cohort - matched,
+    hides: ["filtered_ac"],
+  },
+  {
+    // Participants called outside the matched group: half their alleles, rounded up so one allele
+    // (a man on chrX) counts as a person.
+    from: [COHORT_WIDE.an, "filtered_an"],
+    count: ([cohort, matched]) => Math.ceil((cohort - matched) / 2),
+    hides: ["filtered_an"],
+  },
 ];
 
 /** Counts tied by a sum: any one of them can be worked out from the rest, so they hide together. */
@@ -101,13 +143,18 @@ const NOT_APPLICABLE = "n/a";
 
 /**
  * One TSV row with every disclosive All of Us figure hidden. `header` names the columns in the
- * same order as `values`; cells that aren't figures (e.g. "n/a") are left alone.
+ * same order as `values`; cells that aren't figures (e.g. "n/a") are left alone. `known` holds
+ * figures a reader can get elsewhere (COHORT_WIDE): they're checked against, never written out.
  */
-export function maskSmallCounts(header: readonly string[], values: readonly string[]): string[] {
+export function maskSmallCounts(
+  header: readonly string[],
+  values: readonly string[],
+  known: Readonly<Record<string, string>> = {},
+): string[] {
   if (header.length !== values.length) {
     throw new Error(`TSV row has ${values.length} cells for ${header.length} columns`);
   }
-  const cells = new Map(header.map((column, index) => [column, values[index]]));
+  const cells = new Map([...Object.entries(known), ...header.map((column, index) => [column, values[index]] as const)]);
   const hidden = new Set<string>();
 
   // 1. Small counts. Zero is allowed.
@@ -121,34 +168,57 @@ export function maskSmallCounts(header: readonly string[], values: readonly stri
     }
   }
 
-  // 2. Counts that give away a small complement. Only exact figures can: if any input is already
-  //    hidden or missing, the complement can't be worked out.
-  for (const { from, count, hides } of COMPLEMENTS) {
-    const inputs = from.map((column) => cells.get(column));
-    if (!inputs.every((cell) => cell !== undefined && isCount(cell))) continue;
-    const complement = count(inputs.map(Number));
-    if (complement < 1 || complement >= PARTICIPANT_LIMIT) continue;
-    for (const column of hides) {
-      const cell = cells.get(column);
-      if (hidden.has(column) || cell === undefined || !isCount(cell) || cell === "0") continue;
-      cells.set(column, SUPPRESSED);
-      hidden.add(column);
+  // Hides one more cell as "suppressed", unless it's already hidden, a zero, or not a count.
+  // Returns whether it did.
+  const suppress = (column: string): boolean => {
+    const cell = cells.get(column);
+    if (hidden.has(column) || cell === undefined || !isCount(cell) || cell === "0") return false;
+    cells.set(column, SUPPRESSED);
+    hidden.add(column);
+    return true;
+  };
+
+  // 2–4 can set each other off (heterozygotes hidden by linking hide the in-trans count bounded by
+  // them), so they repeat until a pass hides nothing new.
+  let changed = true;
+  while (changed) {
+    changed = false;
+
+    // 2. A count whose bound is hidden, which would give the bound a floor. A zero stays: it
+    //    bounds nothing.
+    for (const [column, bound] of Object.entries(BOUNDED_BY)) {
+      if (hidden.has(bound)) changed = suppress(column) || changed;
+    }
+
+    // 3. Counts that give away a small complement. Only exact figures can: if any input is
+    //    already hidden or missing, the complement can't be worked out exactly, and step 4's
+    //    single label keeps the hidden inputs from bounding it.
+    for (const { from, count, hides } of COMPLEMENTS) {
+      const inputs = from.map((column) => cells.get(column));
+      if (!inputs.every((cell) => cell !== undefined && isCount(cell))) continue;
+      const complement = count(inputs.map(Number));
+      if (complement < 1 || complement >= PARTICIPANT_LIMIT) continue;
+      for (const column of hides) changed = suppress(column) || changed;
+    }
+
+    // 4. Counts that would give a hidden one back. A zero stays: it can't reveal anything the
+    //    hidden counts don't already cover.
+    for (const group of LINKED_COUNTS) {
+      if (!group.some((column) => hidden.has(column))) continue;
+      for (const column of group) changed = suppress(column) || changed;
     }
   }
 
-  // 3. Counts that would give a hidden one back. A zero stays: it can't reveal anything the
-  //    hidden counts don't already cover.
+  // 4b. One label per linked group: once any member is "suppressed", its "<20" members are too, so
+  //     the labels can't be read as bounds against each other.
   for (const group of LINKED_COUNTS) {
-    if (!group.some((column) => hidden.has(column))) continue;
+    if (!group.some((column) => cells.get(column) === SUPPRESSED)) continue;
     for (const column of group) {
-      const cell = cells.get(column);
-      if (hidden.has(column) || cell === undefined || !isCount(cell) || cell === "0") continue;
-      cells.set(column, SUPPRESSED);
-      hidden.add(column);
+      if (cells.get(column)?.startsWith("<")) cells.set(column, SUPPRESSED);
     }
   }
 
-  // 4. Figures computed from a hidden count.
+  // 5. Figures computed from a hidden count.
   for (const [column, sources] of Object.entries(DERIVED_FROM)) {
     const cell = cells.get(column);
     // Anything but "n/a" is hidden, whatever its form ("0.0720", "1.2e-7", "Inf"), so no
