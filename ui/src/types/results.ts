@@ -78,7 +78,6 @@ export interface FilteredVariantWithStats extends FilteredVariantBase {
   homozygotes: number;
   heterozygotes: number;
   clinvarPlpInTrans: number;
-  afRatio: number;
 }
 
 export interface FilteredVariantWithoutStats extends FilteredVariantBase {

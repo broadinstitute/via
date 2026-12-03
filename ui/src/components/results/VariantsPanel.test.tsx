@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnnotatedCohortVariant, CohortVariantRow, FilteredVariantRow } from "../../types/results";
 import VariantsPanel from "./VariantsPanel";
+import { computeEnrichment } from "../../utils/statistics";
 
 /** A cell by its full text, which can span elements (the italic program name). */
 const cellWithText = (text: string) => (_: string, element: Element | null) =>
@@ -52,7 +53,6 @@ const MATCHED: FilteredVariantRow = {
   homozygotes: 0,
   heterozygotes: 2,
   clinvarPlpInTrans: 0,
-  afRatio: 1.5,
   unsupportedReason: null,
 };
 
@@ -85,6 +85,97 @@ function renderPanel(
 
 describe("VariantsPanel", () => {
   afterEach(cleanup);
+
+  it("exports a TSV with small All of Us counts hidden, and says so on the button", async () => {
+    let exported: Blob | undefined;
+    const createObjectURL = vi.fn((blob: Blob) => {
+      exported = blob;
+      return "blob:export";
+    });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      renderPanel([IN_AOU_ONLY], [MATCHED]);
+      const button = screen.getByRole("button", { name: "Export TSV" });
+      expect(button).toHaveAccessibleDescription(/^Counts of 1 to 19 participants will be obfuscated in the file/);
+
+      fireEvent.click(button);
+      expect(click).toHaveBeenCalled();
+      const [header, line] = (await exported!.text()).trim().split("\n").map((text) => text.split("\t"));
+      const cell = (column: string) => line[header.indexOf(column)];
+      // MATCHED has 2 heterozygotes of 98 alleles: the counts, and the AF that would give them back, are hidden.
+      expect(cell("n_het")).toBe("<20");
+      expect(cell("filtered_ac")).toBe("<20");
+      expect(cell("filtered_af")).toBe("suppressed");
+      expect(cell("odds_ratio")).toBe("suppressed");
+      expect(cell("odds_ratio_ci_low")).toBe("suppressed");
+      expect(cell("odds_ratio_ci_high")).toBe("suppressed");
+      expect(cell("n_homalt")).toBe("0");
+      expect(cell("filtered_an")).toBe("98");
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("checks the export against the cohort-wide counts, which it doesn't include", async () => {
+    let exported: Blob | undefined;
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: (blob: Blob) => ((exported = blob), "blob:export"),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      // 50 − 40 = 10 alternate alleles outside the matched group.
+      const cohort: AnnotatedCohortVariant = { ...IN_AOU_ONLY, aouAllAc: 50, aouAllAn: 24000 };
+      const matched: FilteredVariantRow = { ...MATCHED, cohortAc: 40, cohortAn: 1000, cohortAf: 0.04, heterozygotes: 40 };
+      renderPanel([cohort], [matched]);
+      fireEvent.click(screen.getByRole("button", { name: "Export TSV" }));
+      const text = await exported!.text();
+      const [header, line] = text.trim().split("\n").map((row) => row.split("\t"));
+      expect(line[header.indexOf("filtered_ac")]).toBe("suppressed");
+      expect(line[header.indexOf("n_het")]).toBe("suppressed");
+      expect(header).not.toContain("aou_all_ac");
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("exports the odds ratio and 95% interval Review reports, against the rest of the cohort", async () => {
+    let exported: Blob | undefined;
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, {
+        createObjectURL: (blob: Blob) => ((exported = blob), "blob:export"),
+        revokeObjectURL: vi.fn(),
+      }),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      const cohort: AnnotatedCohortVariant = { ...IN_AOU_ONLY, aouAllAc: 280, aouAllAn: 24000 };
+      const matched: FilteredVariantRow = { ...MATCHED, cohortAc: 40, cohortAn: 1000, cohortAf: 0.04, heterozygotes: 40 };
+      renderPanel([cohort], [matched]);
+      fireEvent.click(screen.getByRole("button", { name: "Export TSV" }));
+      const [header, line] = (await exported!.text()).trim().split("\n").map((text) => text.split("\t"));
+
+      const { oddsRatio, ci } = computeEnrichment(40, 1000, 280, 24000)!;
+      const cell = (column: string) => line[header.indexOf(column)];
+      const fourFigures = (value: number) => String(Number(value.toPrecision(4)));
+      expect(cell("odds_ratio")).toBe(fourFigures(oddsRatio));
+      expect(cell("odds_ratio_ci_low")).toBe(fourFigures(ci![0]));
+      expect(cell("odds_ratio_ci_high")).toBe(fourFigures(ci![1]));
+      // Columns line up: the interval brackets the estimate.
+      expect(Number(cell("odds_ratio_ci_low"))).toBeLessThan(Number(cell("odds_ratio")));
+      expect(Number(cell("odds_ratio_ci_high"))).toBeGreaterThan(Number(cell("odds_ratio")));
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("puts the cohort-wide and matched figures for a variant in one row, annotations last", () => {
     renderPanel([IN_AOU_ONLY], [MATCHED]);

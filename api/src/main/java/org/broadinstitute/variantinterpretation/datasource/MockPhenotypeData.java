@@ -34,9 +34,9 @@ import org.broadinstitute.variantinterpretation.util.VariantIds;
  */
 public final class MockPhenotypeData {
 
-  // An AF ratio at or above this is what the UI flags as an enrichment worth a look, so the
-  // generated data deliberately puts some variants over the line and keeps the rest under it.
-  private static final double ELEVATED_AF_RATIO = 2.0;
+  // How many times the cohort-wide AF a variant's matched AF must be to count as enriched in the
+  // generated data, which deliberately puts some variants over the line and keeps the rest under it.
+  private static final double ELEVATED_ENRICHMENT = 2.0;
 
   // Leaves room for a reference allele or two even in the most enriched case -- an AF of exactly
   // 1.0 in the phenotype-matched cohort would read as a data error rather than a signal.
@@ -231,7 +231,7 @@ public final class MockPhenotypeData {
     int cohortAc = (int) Math.round(cohortAf * cohortAn);
     // A variant rare enough that even an enriched frequency rounds to zero carriers would show up
     // as a 0x ratio, hiding exactly the signal this row is meant to demonstrate.
-    if (cohortAc == 0 && enrichment >= ELEVATED_AF_RATIO) {
+    if (cohortAc == 0 && enrichment >= ELEVATED_ENRICHMENT) {
       cohortAc = 1 + random.nextInt(3);
     }
     // A small cohort can't hold what the bump above, or a high AF, asks for. Keep at least one
@@ -252,12 +252,11 @@ public final class MockPhenotypeData {
     return withStats(cohortVariant, participants, cohortAc, homozygotes, plpInTrans);
   }
 
-  // Shared by the random and curated paths, so both derive AN, AF and the ratio the same way.
+  // Shared by the random and curated paths, so both derive AN and AF the same way.
   private static FilteredVariant withStats(
       CohortVariant cohortVariant, int participants, int cohortAc, int homozygotes, int plpInTrans) {
     int cohortAn = 2 * participants;
     double cohortAf = (double) cohortAc / cohortAn;
-    double aouAllAf = cohortVariant.getAouAllAf().orElseThrow().doubleValue();
     return new FilteredVariant()
         .variant(cohortVariant.getVariant())
         .gene(cohortVariant.getGene().orElse(null))
@@ -269,7 +268,6 @@ public final class MockPhenotypeData {
         .homozygotes(homozygotes)
         .heterozygotes(cohortAc - 2 * homozygotes)
         .clinvarPlpInTrans(plpInTrans)
-        .afRatio(BigDecimal.valueOf(cohortAf / aouAllAf).setScale(2, RoundingMode.HALF_UP))
         .unsupportedReason(null);
   }
 
@@ -293,7 +291,6 @@ public final class MockPhenotypeData {
         .homozygotes(null)
         .heterozygotes(null)
         .clinvarPlpInTrans(null)
-        .afRatio(null)
         .unsupportedReason(null);
   }
 
@@ -312,7 +309,7 @@ public final class MockPhenotypeData {
   // strongly enriched, which is the case the phenotype-matched table exists to surface.
   private static double enrichment(Random random) {
     return random.nextInt(5) == 0
-        ? ELEVATED_AF_RATIO + 1 + random.nextDouble() * 22
+        ? ELEVATED_ENRICHMENT + 1 + random.nextDouble() * 22
         : 0.5 + random.nextDouble() * 1.4;
   }
 

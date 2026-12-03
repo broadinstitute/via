@@ -46,7 +46,6 @@ every "same collapse" note below rather than being repeated per row.
 | `cohortAc`/`cohortAn`/`cohortAf` | **none** | The doc is explicit: *"user defined cohort metrics will not be included in the VAT."* VAT only has whole-biobank (`gvs_all_*`) and ancestry-subpopulation (`gvs_<subpop>_*`) stats — nothing for an arbitrary phenotype-filtered participant subset. That requires querying genotype-level data directly (GVS or similar), since the VAT explicitly drops all sample/genotype info by design. |
 | `homozygotes`/`heterozygotes` | **none** | Same root cause. Even for the *whole* cohort, Appendix H describes how to compute `n_het`/`n_homalt` but says plainly *"only sample_count is ever surfaced"* in the current design — this per-sample zygosity detail isn't planned to exist in the VAT at all, let alone for a filtered subgroup. |
 | `clinvarPlpInTrans` | **none, by a wide margin** | Confirmed to be the biggest lift of anything here. It needs per-participant phased genotypes to know if a P/LP variant sits on the *other* allele (trans) — that's compound-het phasing across two variants per sample, which is categorically outside anything a variant-transcript aggregate table like the VAT can hold. This needs its own pipeline against raw per-sample genotype data, independent of the VAT entirely. |
-| `afRatio` | derived (`cohortAf / gvs_all_af`) | The division itself is trivial once `cohortAf` exists — but `cohortAf` is the missing piece above, so this inherits that same gap. |
 
 ## Data source versions footer
 

@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { flexRender, type SortingState } from "@tanstack/react-table";
 import {
@@ -12,15 +12,17 @@ import { useHoveredKey } from "../../libs/hooks";
 import * as Style from "../../libs/style";
 import type { ClinVarSignificance, CohortVariantRow, FilteredVariantRow } from "../../types/results";
 import { mergeVariantRows, type MergedVariantRow } from "../../utils/comparison";
+import { computeEnrichment } from "../../utils/statistics";
 import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
 import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
 import { describeAlternatives } from "../../utils/phenotypes";
+import { COHORT_WIDE, maskSmallCounts } from "../../utils/smallCounts";
 import { isParseableVariant } from "../../utils/variants";
 import { AOU_SUBPOP_CODES, GNOMAD_SUBPOP_CODES } from "../../utils/subpopulations";
 import Clickable from "../common/Clickable";
 import AllOfUs from "../common/AllOfUs";
 import InfoLabel from "../common/InfoLabel";
-import { ChevronRightIcon, CompareIcon, EyeOffIcon, SortIcon, UserIcon } from "../icons";
+import { ChevronRightIcon, CompareIcon, DownloadIcon, EyeOffIcon, SortIcon, UserIcon } from "../icons";
 import ClinvarBadge from "../elements/ClinvarBadge";
 import NotAvailable from "../elements/NotAvailable";
 import SubpopBadge from "../elements/SubpopBadge";
@@ -560,6 +562,40 @@ function FrequencyHeader({ tooltip }: { tooltip?: ReactNode }) {
   return tooltip ? <InfoLabel tooltip={tooltip}>{label}</InfoLabel> : <span>{label}</span>;
 }
 
+/** A statistic for the TSV: four significant figures, or "Inf", which R and pandas read as infinity. */
+function tsvStatistic(value: number): string {
+  return Number.isFinite(value) ? String(Number(value.toPrecision(4))) : "Inf";
+}
+
+/**
+ * The odds ratio of the matched participants against the rest of the cohort and its 95% interval,
+ * as Review reports them (statistics.ts): [odds ratio, low, high]. "n/a" where there's nothing to
+ * compare, and for the interval alone when the counts allow only one table, so it has no width.
+ */
+function tsvOddsRatio(row: MergedVariantRow, na: string): [string, string, string] {
+  const { cohort, matched } = row;
+  const enrichment =
+    cohort.annotated && matched && cohort.aouAllAc !== null && cohort.aouAllAn !== null
+      ? computeEnrichment(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn)
+      : null;
+  if (!enrichment) return [na, na, na];
+  const { oddsRatio, ci } = enrichment;
+  return [tsvStatistic(oddsRatio), ci ? tsvStatistic(ci[0]) : na, ci ? tsvStatistic(ci[1]) : na];
+}
+
+/**
+ * The row's cohort-wide All of Us AC and AN, which the export doesn't include but anyone with access
+ * can look up: the masker checks the matched figures against them (see utils/smallCounts).
+ */
+function cohortWideCounts(row: MergedVariantRow): Record<string, string> {
+  const { cohort } = row;
+  if (!cohort.annotated) return {};
+  return {
+    ...(cohort.aouAllAc !== null && { [COHORT_WIDE.ac]: String(cohort.aouAllAc) }),
+    ...(cohort.aouAllAn !== null && { [COHORT_WIDE.an]: String(cohort.aouAllAn) }),
+  };
+}
+
 /** Every column's value for one row, in table order, for the TSV export. */
 function rowToTsvValues(row: MergedVariantRow): string[] {
   const { cohort } = row;
@@ -596,9 +632,9 @@ function rowToTsvValues(row: MergedVariantRow): string[] {
         String(stats.homozygotes),
         String(stats.heterozygotes),
         String(stats.clinvarPlpInTrans),
-        `${stats.afRatio.toFixed(1)}x`,
+        ...tsvOddsRatio(row, na),
       ]
-    : Array(7).fill(na);
+    : Array(9).fill(na);
   return [row.variant, ...cohortValues, ...matchedValues, ...annotationValues];
 }
 
@@ -621,12 +657,47 @@ const TSV_HEADER = [
   "n_homalt",
   "n_het",
   "clinvar_plp_in_trans",
-  "af_ratio",
+  "odds_ratio",
+  "odds_ratio_ci_low",
+  "odds_ratio_ci_high",
   "clinvar_significance",
   "clinvar_stars",
   "spliceai",
   "plof",
 ];
+
+const EXPORT_NOTE = (
+  <>
+    Counts of 1 to 19 participants will be obfuscated in the file, per the{" "}
+    <AllOfUs /> data dissemination policy.
+  </>
+);
+
+/** The table's Export TSV button, with a note on obfuscation. */
+function ExportButton({ onExport }: { onExport: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const descriptionId = useId();
+  const tooltip = useTooltip(ref, EXPORT_NOTE, "left");
+  return (
+    <>
+      <Clickable
+        ref={ref}
+        style={Style.buttons.primary}
+        hoverStyle={Style.buttons.primaryHover}
+        aria-describedby={descriptionId}
+        {...tooltip.anchorProps}
+        onClick={onExport}
+      >
+        <DownloadIcon size={14} aria-hidden="true" />
+        Export TSV
+        {tooltip.bubble}
+      </Clickable>
+      <span id={descriptionId} style={Style.elements.visuallyHidden}>
+        {EXPORT_NOTE}
+      </span>
+    </>
+  );
+}
 
 function downloadTsv(filename: string, contents: string) {
   const blob = new Blob([contents], { type: "text/tab-separated-values" });
@@ -1000,7 +1071,8 @@ export default function VariantsPanel({
   });
 
   function handleExport() {
-    const lines = rows.map((row) => rowToTsvValues(row).join("\t"));
+    // Small All of Us counts can't leave the workspace exactly; see utils/smallCounts.
+    const lines = rows.map((row) => maskSmallCounts(TSV_HEADER, rowToTsvValues(row), cohortWideCounts(row)).join("\t"));
     downloadTsv("variant_results.tsv", [TSV_HEADER.join("\t"), ...lines].join("\n") + "\n");
   }
 
@@ -1025,9 +1097,7 @@ export default function VariantsPanel({
       headerRight={
         <div style={styles.headerRight}>
           <span style={styles.sub}>Showing {rows.length} results</span>
-          <Clickable style={Style.buttons.primary} hoverStyle={Style.buttons.primaryHover} onClick={handleExport}>
-            Export TSV
-          </Clickable>
+          <ExportButton onExport={handleExport} />
         </div>
       }
     >
