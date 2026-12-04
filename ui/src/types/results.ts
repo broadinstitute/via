@@ -48,6 +48,10 @@ export interface AnnotatedCohortVariant extends CohortVariantBase {
   spliceAi: number;
   /** LOFTEE's call. null = LOFTEE does not score this consequence type. */
   plof: "HC" | "LC" | null;
+  /** LOFTEE's filter codes (why a call is LC); empty when plof is null. */
+  plofFilters: string[];
+  /** LOFTEE's flag codes (caveats on the call); empty when plof is null. */
+  plofFlags: string[];
 }
 
 /** Nothing is known about this variant — it is in no annotation or frequency source. */

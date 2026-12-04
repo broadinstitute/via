@@ -35,6 +35,8 @@ const ENRICHED: AnnotatedCohortVariant = {
   clinvarLastUpdated: null,
   spliceAi: 0.02,
   plof: "HC",
+  plofFilters: [],
+  plofFlags: [],
 };
 
 const FLAT: AnnotatedCohortVariant = {
@@ -46,6 +48,8 @@ const FLAT: AnnotatedCohortVariant = {
   aouAllAn: 20000,
   clinvarSignificance: null,
   plof: null,
+  plofFilters: [],
+  plofFlags: [],
 };
 
 const UNSEEN: CohortVariantRow = { annotated: false, variant: "7-55181378-G-A" };
