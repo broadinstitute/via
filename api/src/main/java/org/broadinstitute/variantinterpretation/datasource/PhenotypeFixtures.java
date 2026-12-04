@@ -30,14 +30,13 @@ public class PhenotypeFixtures {
 
   static final String RESOURCE = "fixtures/phenotype_use_cases.json";
 
-  /** One group of the ancestry or age breakdown. */
+  /** One group of the age breakdown. */
   public record Group(String label, int count) {}
 
   /** A use case's condition: who matched it, and each curated variant's counts among them. */
   public record UseCase(
       long conceptId,
       int participants,
-      List<Group> ancestry,
       List<Group> age,
       Map<String, MockPhenotypeData.CuratedCounts> variants) {}
 

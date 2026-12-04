@@ -3,7 +3,9 @@
 Writes the two fixtures the curated demo use cases (use_cases/) need outside BigQuery:
 
     api/src/main/resources/fixtures/phenotype_use_cases.json
-        The phenotype-matched stats and ancestry/age breakdowns for each use case's condition.
+        The phenotype-matched stats and age breakdowns for each use case's condition. (Ancestry
+        isn't here: the backend queries it from ancestry_preds, which the condition lookup
+        generator builds from each use case's `ancestry` counts.)
         The backend has no genotype data to compute these from, so it serves them from here when
         a search matches a use case, and makes them up (MockPhenotypeData) otherwise.
 

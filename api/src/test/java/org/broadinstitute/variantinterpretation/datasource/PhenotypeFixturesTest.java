@@ -18,7 +18,6 @@ class PhenotypeFixturesTest {
       new PhenotypeFixtures.UseCase(
           9000040L,
           10,
-          List.of(new PhenotypeFixtures.Group("AFR", 3), new PhenotypeFixtures.Group("EUR", 7)),
           List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)),
           Map.of("1-100-A-G", new MockPhenotypeData.CuratedCounts(4, 1, 1)));
 
@@ -31,7 +30,6 @@ class PhenotypeFixturesTest {
       assertThat(fixtures.forCondition(conceptId, participantsFor(conceptId))).isPresent();
     }
     PhenotypeFixtures.UseCase fh = fixtures.forCondition(9000050L, 391).orElseThrow();
-    assertThat(fh.ancestry().stream().mapToInt(PhenotypeFixtures.Group::count).sum()).isEqualTo(391);
     assertThat(fh.age().stream().mapToInt(PhenotypeFixtures.Group::count).sum()).isEqualTo(391);
     assertThat(fh.variants()).containsKey("19-11116928-G-A");
   }
@@ -62,17 +60,14 @@ class PhenotypeFixturesTest {
   /** Curated counts keep the usual group order and colors, whatever order they're written in. */
   @Test
   void curatedBreakdowns_useTheUsualOrderAndColors() {
-    assertThat(MockPhenotypeData.ancestryBreakdown(USE_CASE.ancestry(), 10))
-        .extracting(BreakdownSegment::getLabel, BreakdownSegment::getCount, BreakdownSegment::getColor)
-        .containsExactly(tuple("EUR", 7, "#F9C854"), tuple("AFR", 3, "#2078B4"));
     assertThat(MockPhenotypeData.ageBreakdown(USE_CASE.age(), 10))
-        .extracting(BreakdownSegment::getLabel)
-        .containsExactly("18–29", "70+");
+        .extracting(BreakdownSegment::getLabel, BreakdownSegment::getCount, BreakdownSegment::getColor)
+        .containsExactly(tuple("18–29", 6, "#B8DCEF"), tuple("70+", 4, "#17456F"));
   }
 
   @Test
   void curatedBreakdowns_mustSumToTheParticipantCount() {
-    assertThatThrownBy(() -> MockPhenotypeData.ancestryBreakdown(USE_CASE.ancestry(), 11))
+    assertThatThrownBy(() -> MockPhenotypeData.ageBreakdown(USE_CASE.age(), 11))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
