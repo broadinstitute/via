@@ -27,6 +27,9 @@ GNOMAD_AN = {"nfe": 67_950, "afr": 41_528, "amr": 15_292, "asj": 3_470,
              "eas": 5_152, "fin": 10_578, "sas": 4_810, "oth": 2_114}
 
 ANCESTRY_LABELS = ["EUR", "AFR", "AMR", "OTH", "EAS", "SAS", "MID"]
+# Background ancestry mix for participants outside any use case, for the mock ancestry_preds
+# table (proportions from the design mock-ups).
+ANCESTRY_WEIGHTS = {"EUR": 469, "AFR": 192, "AMR": 174, "OTH": 87, "EAS": 32, "SAS": 19, "MID": 5}
 AGE_LABELS = ["18–29", "30–39", "40–49", "50–59", "60–69", "70+"]
 
 # ClinVar review status -> gold stars.
@@ -302,7 +305,6 @@ def phenotype_fixture(case: UseCase) -> dict:
     return {
         "conceptId": case.condition.concept_id,
         "participants": case.condition.participants,
-        "ancestry": [{"label": k, "count": case.ancestry[k]} for k in ANCESTRY_LABELS if case.ancestry.get(k)],
         "age": [{"label": k, "count": case.age[k]} for k in AGE_LABELS if case.age.get(k)],
         "variants": {
             v.vid: {"cohortAc": v.matched.carriers_ac, "homozygotes": v.matched.homozygotes,

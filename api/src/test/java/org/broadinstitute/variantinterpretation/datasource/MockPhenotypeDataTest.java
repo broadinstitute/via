@@ -20,28 +20,27 @@ class MockPhenotypeDataTest {
   @ParameterizedTest
   @ValueSource(ints = {1, 2, 7, 49, 978, 12_345})
   void breakdowns_sumToTheParticipantCount(int participants) {
-    assertThat(total(MockPhenotypeData.ancestryBreakdown(participants))).isEqualTo(participants);
     assertThat(total(MockPhenotypeData.ageBreakdown(participants))).isEqualTo(participants);
   }
 
   /** The design mock-ups' own numbers come back unchanged at the size they were drawn for. */
   @Test
-  void ancestryBreakdown_keepsTheMockupCountsAt978() {
-    assertThat(MockPhenotypeData.ancestryBreakdown(978))
+  void ageBreakdown_keepsTheMockupCountsAt978() {
+    assertThat(MockPhenotypeData.ageBreakdown(978))
         .extracting(BreakdownSegment::getLabel, BreakdownSegment::getCount)
         .containsExactly(
-            tuple("EUR", 469), tuple("AFR", 192), tuple("AMR", 174), tuple("OTH", 87),
-            tuple("EAS", 32), tuple("SAS", 19), tuple("MID", 5));
+            tuple("18–29", 78), tuple("30–39", 137), tuple("40–49", 210),
+            tuple("50–59", 256), tuple("60–69", 215), tuple("70+", 82));
   }
 
   /** A small cohort can't populate every group; empty ones are dropped, not listed as 0. */
   @Test
   void breakdowns_leaveOutGroupsThatGetNobody() {
-    List<BreakdownSegment> segments = MockPhenotypeData.ancestryBreakdown(3);
+    List<BreakdownSegment> segments = MockPhenotypeData.ageBreakdown(3);
 
     assertThat(segments).allMatch(segment -> segment.getCount() > 0);
-    assertThat(segments).extracting(BreakdownSegment::getLabel).contains("EUR");
-    assertThat(segments).extracting(BreakdownSegment::getLabel).doesNotContain("MID");
+    assertThat(segments).extracting(BreakdownSegment::getLabel).contains("50–59");
+    assertThat(segments).extracting(BreakdownSegment::getLabel).doesNotContain("18–29");
   }
 
   /**

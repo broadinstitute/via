@@ -35,13 +35,15 @@ skips field validation.
 
 ## Condition lookup
 
-Three tables backing free-text → condition `concept_id` → `person_id`.
+Three tables backing free-text → condition `concept_id` → `person_id`, plus a fourth mapping each
+`person_id` to an ancestry group (below).
 
 | Schema | Table | Rows |
 |---|---|---|
 | `schemas/cb_criteria_schema.json` | `tables/synthetic_cb_criteria.ndjson` | 16 |
 | `schemas/concept_ancestor_schema.json` | `tables/synthetic_concept_ancestor.ndjson` | 21 |
 | `schemas/condition_occurrence_schema.json` | `tables/synthetic_condition_occurrence.ndjson` | 6,544 |
+| `schemas/ancestry_preds_schema.json` | `tables/synthetic_ancestry_preds.ndjson` | 2,138 |
 
 The counts include the three conditions the demo use cases add (below). They come after the
 fixture's own rows in every table, so the fixture described here is unchanged by them.
@@ -61,6 +63,22 @@ python3 data/synthetic/generators/generate_condition_lookup_tables_synthetic.py
 ```
 
 Deterministic given `--seed` (default 42).
+
+### Ancestry
+
+`ancestry_preds` has one row per participant: `research_id` (the participant's `person_id`) and
+`ancestry_pred_other`, a lowercase group (`eur`, `afr`, `amr`, `oth`, `eas`, `sas`, `mid`). These are
+the two fields VIA uses from All of Us's ancestry predictions file, under the file's own names and
+casing, so loading the real file later needs no change to the queries. Join on
+`research_id = person_id`, and compare labels with `UPPER(ancestry_pred_other)`.
+
+Each use case's `ancestry` counts are exact over the participants a search for its condition
+matches (checked by the generator), including participants shared between long QT syndrome and
+hypertrophic cardiomyopathy, who are labelled first from groups both still have room for. Other
+participants follow the background mix in `ANCESTRY_WEIGHTS` (`use_cases/common.py`, kept equal
+to the weights in the API's `MockPhenotypeData`), and about 1% of them -- never a use case's --
+have no row, as with real participants who have no prediction. A breakdown has to allow for
+those. Drawn from its own random stream, so it doesn't change the other three tables.
 
 ### What the fixture is built around
 
@@ -135,9 +153,10 @@ The use cases feed all three generators:
   block of participants so the counts above are exact.
 - `generate_use_case_fixtures.py` writes the two fixtures the app reads outside BigQuery:
   - `api/src/main/resources/fixtures/phenotype_use_cases.json`: each use case's
-    phenotype-matched counts and ancestry and age breakdowns. The backend has no genotype data,
-    so it serves these for a use case's condition and makes the numbers up
-    (`MockPhenotypeData`) for anything else. It ignores a use case whose participant count
+    phenotype-matched counts and age breakdowns. Ancestry isn't in it: the backend queries
+    `ancestry_preds`, which the condition lookup generator builds from each use case's `ancestry`
+    counts. The backend has no genotype data, so it serves these for a use case's condition and
+    makes the numbers up (`MockPhenotypeData`) for anything else. It ignores a use case whose participant count
     doesn't match what the loaded condition tables return.
   - `ui/src/data/useCases.json`: the **Try an example** menu.
 
