@@ -7,6 +7,7 @@ import java.util.List;
 import org.broadinstitute.variantinterpretation.datasource.BigQueryProperties;
 import org.broadinstitute.variantinterpretation.datasource.BigQueryService;
 import org.broadinstitute.variantinterpretation.datasource.ConditionLookupService;
+import org.broadinstitute.variantinterpretation.datasource.DataSourceCatalog;
 import org.broadinstitute.variantinterpretation.datasource.QueryUsageMeter;
 import org.broadinstitute.variantinterpretation.api.SystemApi;
 import org.broadinstitute.variantinterpretation.model.BigQueryStatus;
@@ -24,12 +25,14 @@ public class SystemController implements SystemApi {
   private final BigQueryProperties properties;
   private final QueryUsageMeter usage;
   private final HpoLookupService hpo;
+  private final DataSourceCatalog dataSources;
 
-  public SystemController(BigQueryService bigQuery, BigQueryProperties properties, QueryUsageMeter usage, HpoLookupService hpo) {
+  public SystemController(BigQueryService bigQuery, BigQueryProperties properties, QueryUsageMeter usage, HpoLookupService hpo, DataSourceCatalog dataSources) {
     this.bigQuery = bigQuery;
     this.properties = properties;
     this.usage = usage;
     this.hpo = hpo;
+    this.dataSources = dataSources;
   }
 
   /** What this instance has spent on BigQuery since it started; see QueryUsageMeter. */
@@ -54,34 +57,14 @@ public class SystemController implements SystemApi {
             .accessible(statuses.stream().allMatch(TableStatus::getAccessible)));
   }
 
-  // TODO VIA-47: right now these data source versions are hardcoded (and not entirely accurate)
+  /** The versions configured for this VAT and CDR (see DataSourceCatalog), plus the bundled HPO. */
   @Override
   public ResponseEntity<List<DataSourceVersion>> dataSourceVersions() {
-    return ResponseEntity.ok(
-        List.of(
-            source(
-                "All of Us",
-                "CDRv9",
-                "Whole-genome sequences and health records of the research cohort",
-                "https://researchallofus.org/"),
-            source(
-                "gnomAD",
-                "v3.1.2",
-                "Allele frequencies across the wider population, for comparison",
-                "https://gnomad.broadinstitute.org/"),
-            source(
-                "ClinVar",
-                "2025-06-01",
-                "Reported clinical classifications and the conditions they cite",
-                "https://ncbi.nlm.nih.gov/clinvar/"),
-            source("SpliceAI", "v1.3", "Predicted gain or loss of splice sites", "https://github.com/Illumina/SpliceAI"),
-            source(
-                "LOFTEE",
-                "v1.0.3",
-                "Confidence in each predicted loss-of-function variant",
-                "https://github.com/konradjk/loftee"),
-            // The one source that ships inside VIA, so its version is read from the file itself.
-            source("HPO", hpo.release(), "Phenotype terms that picked conditions are matched to", "https://hpo.jax.org/")));
+    List<DataSourceVersion> sources = new ArrayList<>(dataSources.versions());
+    // The one source that ships inside VIA, so its version is read from the file itself.
+    sources.add(
+        source("HPO", hpo.release(), "Phenotype terms that picked conditions are matched to", "https://hpo.jax.org/"));
+    return ResponseEntity.ok(sources);
   }
 
   private static DataSourceVersion source(String name, String version, String description, String url) {

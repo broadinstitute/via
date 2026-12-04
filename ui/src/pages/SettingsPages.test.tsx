@@ -119,6 +119,23 @@ describe("DataSourcesPage", () => {
     expect(await screen.findByText("gnomAD")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith("/api/sources");
     expect(fetch).not.toHaveBeenCalledWith("/api/status");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("warns above the list when the VAT version isn't recognized", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve([{ name: "gnomAD", version: "unknown", dependsOn: "vat", dependsOnValue: "v9", description: null, url: null }]),
+        }),
+      ),
+    );
+    renderPage(<DataSourcesPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("VIA doesn't recognize the VAT version (v9)");
   });
 });
 

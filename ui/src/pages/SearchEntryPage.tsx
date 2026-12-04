@@ -8,6 +8,7 @@ import * as Style from "../libs/style";
 import Clickable from "../components/common/Clickable";
 import AllOfUs from "../components/common/AllOfUs";
 import Hero from "../components/Hero";
+import UnrecognizedSourcesBanner from "../components/UnrecognizedSourcesBanner";
 // import HeroSources from "../components/HeroSources";
 import PhenotypeStep, { PHENOTYPE_STEP_DESCRIPTION } from "../components/PhenotypeStep";
 import VariantsStep from "../components/VariantsStep";
@@ -146,6 +147,7 @@ export default function SearchEntryPage() {
   return (
     <div style={styles.page}>
       <TopBar userEmail={userEmail} />
+      <UnrecognizedSourcesBanner />
       <Hero
         title={
           <>

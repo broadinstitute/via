@@ -356,6 +356,21 @@ components:
         url:
           type: string
           nullable: true
+        dependsOn:
+          type: string
+          enum: [vat, cdr]
+          nullable: true
+          description: >-
+            Which deployment setting decides the source's version: the VAT
+            table or the CDR. Absent for a source that ships inside VIA.
+          example: "vat"
+        dependsOnValue:
+          type: string
+          nullable: true
+          description: >-
+            The VAT table id or CDR dataset this deployment is using, per
+            dependsOn, whether or not the source has a version for it.
+          example: "v3"
     SearchResultsResponse:
       type: object
       required:
