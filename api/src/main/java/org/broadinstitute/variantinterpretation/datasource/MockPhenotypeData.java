@@ -17,8 +17,7 @@ import org.broadinstitute.variantinterpretation.util.VariantIds;
 /**
  * Stand-in phenotype/participant data for the phenotype-matched half of the search results.
  *
- * <p>None of this is real. (Ancestry used to be made up here too; it's queried now -- see
- * AncestryService.) The VAT is a variant-transcript aggregate table with no participant,
+ * <p>None of this is real. The VAT is a variant-transcript aggregate table with no participant,
  * phenotype, ancestry, or age data in it at all -- and per the VAT design doc it never will have
  * (see docs/vat_schema_mapping.md), so the phenotype-matched panels need a genotype-level data
  * source that doesn't exist yet. Until it does, this makes those panels demo-able: the picked

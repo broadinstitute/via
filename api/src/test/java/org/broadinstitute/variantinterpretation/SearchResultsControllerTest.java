@@ -173,7 +173,7 @@ class SearchResultsControllerTest {
 
   /**
    * A demo use case's condition on its own gets its curated age breakdown and per-variant counts
-   * instead. Ancestry isn't curated any more: it's queried, for the use case as for any search.
+   * instead.
    */
   @Test
   void prefersADemoFixtureWhenOneAppliesToTheSearch() {
