@@ -321,6 +321,17 @@ def _with_descendants(concept_id):
     return {concept_id} | {d for d, _ in ANCESTOR_EDGES.get(concept_id, [])}
 
 
+def use_case_persons(case, assignment):
+    """The participants a search for the use case's condition matches: its concept and descendants."""
+    persons = set()
+    for concept_id in _with_descendants(case.condition.concept_id):
+        persons.update(assignment.get(concept_id, []))
+    if len(persons) != case.condition.participants:
+        raise SystemExit(f"ERROR: use case {case.key}: {len(persons)} participants "
+                         f"generated, {case.condition.participants} declared")
+    return persons
+
+
 def build_ancestry_preds(seed, assignment):
     """
     One row per participant with a prediction: research_id (the person_id) and a lowercase
@@ -338,12 +349,7 @@ def build_ancestry_preds(seed, assignment):
     members = {}   # person_id -> use case keys
     capacity = {}  # use case key -> label -> participants still to label
     for case in cases:
-        persons = set()
-        for concept_id in _with_descendants(case.condition.concept_id):
-            persons.update(assignment.get(concept_id, []))
-        if len(persons) != case.condition.participants:
-            raise SystemExit(f"ERROR: use case {case.key}: {len(persons)} participants "
-                             f"generated, {case.condition.participants} declared")
+        persons = use_case_persons(case, assignment)
         for person_id in persons:
             members.setdefault(person_id, []).append(case.key)
         capacity[case.key] = dict(case.ancestry)

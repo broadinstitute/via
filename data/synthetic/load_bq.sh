@@ -20,7 +20,7 @@ load() {
     "${DATASET}.${table}" "${DIR}/tables/${ndjson}" "${DIR}/schemas/${schema}"
 }
 
-for f in synthetic_foxtrot_vat synthetic_cb_criteria synthetic_concept_ancestor synthetic_condition_occurrence synthetic_ancestry_preds; do
+for f in synthetic_foxtrot_vat synthetic_cb_criteria synthetic_concept_ancestor synthetic_condition_occurrence synthetic_ancestry_preds synthetic_variant_carriers; do
   [[ -f "${DIR}/tables/${f}.ndjson" ]] || { echo "Missing ${DIR}/tables/${f}.ndjson -- run the generators first." >&2; exit 1; }
 done
 
@@ -29,5 +29,6 @@ load cb_criteria synthetic_cb_criteria.ndjson cb_criteria_schema.json
 load concept_ancestor synthetic_concept_ancestor.ndjson concept_ancestor_schema.json
 load condition_occurrence synthetic_condition_occurrence.ndjson condition_occurrence_schema.json
 load ancestry_preds synthetic_ancestry_preds.ndjson ancestry_preds_schema.json
+load variant_carriers synthetic_variant_carriers.ndjson variant_carriers_schema.json
 
 echo "Done. To use the new VAT, set VAT_TABLE_ID=${VAT_TABLE} (or change the default in api/src/main/resources/application.properties)."

@@ -30,6 +30,16 @@ ANCESTRY_LABELS = ["EUR", "AFR", "AMR", "OTH", "EAS", "SAS", "MID"]
 # Background ancestry mix for participants outside any use case, for the mock ancestry_preds
 # table (proportions from the design mock-ups).
 ANCESTRY_WEIGHTS = {"EUR": 469, "AFR": 192, "AMR": 174, "OTH": 87, "EAS": 32, "SAS": 19, "MID": 5}
+
+def is_male(person_id: int) -> bool:
+    """
+    A participant's sex, as far as the mock carriers table needs it: who is hemizygous on chrX and
+    chrY. Stands in for the CDR person table's sex at birth until a mock one exists. Deterministic,
+    and about half and half.
+    """
+    return zlib.crc32(f"sex:{person_id}".encode()) % 2 == 0
+
+
 AGE_LABELS = ["18–29", "30–39", "40–49", "50–59", "60–69", "70+"]
 
 # ClinVar review status -> gold stars.

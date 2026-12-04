@@ -12,7 +12,7 @@ data/synthetic/
   tables/       generated NDJSON, one JSON object per line, ready for `bq load`
 ```
 
-There are currently two synthetic datasets, with generators for each:
+There are currently three synthetic datasets, with generators for each:
 
 ## Variant Annotation Table (VAT)
 
@@ -112,6 +112,43 @@ small divergence while still catching gross error.
 9000014, 9000015, 9000016 and 9000018 have self-rows in `concept_ancestor` and no
 participants. They exist to exercise search ranking and filtering, and staying out of the
 hierarchy keeps the cohort counts above exact.
+
+## Variant carriers
+
+| | |
+|---|---|
+| Schema | `schemas/variant_carriers_schema.json` |
+| Table | `tables/synthetic_variant_carriers.ndjson` (935 rows) |
+| Generator | `generators/generate_variant_carriers_synthetic.py` |
+
+For each variant, who carries it: `vid`, and `het_ids`, `hom_ids` and `hemi_ids`, each a list of
+`person_id`s. This is the shape of the real genotype-level source for phenotype-matched allele
+counts: joined to the matched participants and to `ancestry_preds` it gives AC and zygosity per
+variant and ancestry group. The table name `variant_carriers` is a placeholder for the real one.
+
+It has carriers only, no reference calls, so **it says nothing about AN**. AN has to be worked
+out separately, for now as twice the matched participants with genotype data per ancestry group
+(one for males on chrX), counting a participant as having genotype data if `ancestry_preds` has
+a row for them. That ignores no-calls, so it will run a little high.
+
+```
+python3 data/synthetic/generators/generate_variant_carriers_synthetic.py
+```
+
+Run it after the VAT and condition lookup generators, with the same `--seed` as the latter: it
+reads the VAT's variants and frequencies and rebuilds the participants and their ancestry.
+
+- Only variants in the VAT get a row, and only if someone carries them (935 of 1,060 do).
+- Only participants with an `ancestry_preds` row are ever carriers, so the ~1% without one never
+  are.
+- A use case variant with `matched` counts has exactly those among its use case's participants
+  (`carriers_ac` alleles, `homozygotes` of them homozygous), leaning toward the ancestry groups
+  where the variant is more frequent. The generator checks this before writing.
+- Everyone else is drawn at Hardy-Weinberg from the variant's All of Us frequency in their own
+  ancestry group, so a search over any other condition sees a random slice of the biobank, with
+  no built-in enrichment.
+- Males are hemizygous on chrX and chrY (`hemi_ids`); chrY has no female carriers. Sex comes from
+  `is_male()` in `use_cases/common.py`, until there's a mock person table.
 
 ## Demo use cases
 
