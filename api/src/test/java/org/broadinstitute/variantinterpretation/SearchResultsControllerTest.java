@@ -182,7 +182,6 @@ class SearchResultsControllerTest {
         new PhenotypeFixtures.UseCase(
             HCM,
             10,
-            List.of(new PhenotypeFixtures.Group("AFR", 3), new PhenotypeFixtures.Group("EUR", 7)),
             List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)),
             Map.of("1-1-A-G", new MockPhenotypeData.CuratedCounts(4, 1, 1)));
     when(fixtures.forConditions(List.of(HCM), 10)).thenReturn(Optional.of(useCase));

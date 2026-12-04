@@ -2,36 +2,6 @@
   {
     "conceptId": 9000010,
     "participants": 214,
-    "ancestry": [
-      {
-        "label": "EUR",
-        "count": 96
-      },
-      {
-        "label": "AFR",
-        "count": 40
-      },
-      {
-        "label": "AMR",
-        "count": 44
-      },
-      {
-        "label": "OTH",
-        "count": 17
-      },
-      {
-        "label": "EAS",
-        "count": 9
-      },
-      {
-        "label": "SAS",
-        "count": 5
-      },
-      {
-        "label": "MID",
-        "count": 3
-      }
-    ],
     "age": [
       {
         "label": "18–29",
@@ -139,36 +109,6 @@
   {
     "conceptId": 9000040,
     "participants": 214,
-    "ancestry": [
-      {
-        "label": "EUR",
-        "count": 118
-      },
-      {
-        "label": "AFR",
-        "count": 38
-      },
-      {
-        "label": "AMR",
-        "count": 30
-      },
-      {
-        "label": "OTH",
-        "count": 16
-      },
-      {
-        "label": "EAS",
-        "count": 6
-      },
-      {
-        "label": "SAS",
-        "count": 4
-      },
-      {
-        "label": "MID",
-        "count": 2
-      }
-    ],
     "age": [
       {
         "label": "18–29",
@@ -276,36 +216,6 @@
   {
     "conceptId": 9000050,
     "participants": 391,
-    "ancestry": [
-      {
-        "label": "EUR",
-        "count": 204
-      },
-      {
-        "label": "AFR",
-        "count": 74
-      },
-      {
-        "label": "AMR",
-        "count": 62
-      },
-      {
-        "label": "OTH",
-        "count": 26
-      },
-      {
-        "label": "EAS",
-        "count": 12
-      },
-      {
-        "label": "SAS",
-        "count": 9
-      },
-      {
-        "label": "MID",
-        "count": 4
-      }
-    ],
     "age": [
       {
         "label": "18–29",
@@ -413,36 +323,6 @@
   {
     "conceptId": 9000060,
     "participants": 131,
-    "ancestry": [
-      {
-        "label": "EUR",
-        "count": 68
-      },
-      {
-        "label": "AFR",
-        "count": 27
-      },
-      {
-        "label": "AMR",
-        "count": 20
-      },
-      {
-        "label": "OTH",
-        "count": 9
-      },
-      {
-        "label": "EAS",
-        "count": 4
-      },
-      {
-        "label": "SAS",
-        "count": 2
-      },
-      {
-        "label": "MID",
-        "count": 1
-      }
-    ],
     "age": [
       {
         "label": "18–29",

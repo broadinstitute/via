@@ -18,11 +18,11 @@ import org.broadinstitute.variantinterpretation.util.VariantIds;
  * Stand-in phenotype/participant data for the phenotype-matched half of the search results.
  *
  * <p>None of this is real. (Ancestry used to be made up here too; it's queried now -- see
- * AncestryService -- and the ancestry methods below are only left over from then.) The VAT is a
- * variant-transcript aggregate table with no participant, phenotype, ancestry, or age data in it at all -- and per the VAT design doc it never will have
+ * AncestryService.) The VAT is a variant-transcript aggregate table with no participant,
+ * phenotype, ancestry, or age data in it at all -- and per the VAT design doc it never will have
  * (see docs/vat_schema_mapping.md), so the phenotype-matched panels need a genotype-level data
  * source that doesn't exist yet. Until it does, this makes those panels demo-able: the picked
- * condition's real participant count is split across made-up ancestry and age groups, and each
+ * condition's real participant count is split across made-up age groups, and each
  * searched variant gets synthetic stats for a cohort of that size.
  *
  * <p>The stats are derived from the variant's real (well, synthetic-VAT) cohort-wide AoU frequency
@@ -47,16 +47,6 @@ public final class MockPhenotypeData {
 
   // Proportions from the design mock-ups, as weights. They're rescaled to however many
   // participants the picked condition really matched, so the donut agrees with that count.
-  private static final List<Weight> ANCESTRY =
-      List.of(
-          new Weight("EUR", 469, AncestryService.color("EUR")),
-          new Weight("AFR", 192, AncestryService.color("AFR")),
-          new Weight("AMR", 174, AncestryService.color("AMR")),
-          new Weight("OTH", 87, AncestryService.color("OTH")),
-          new Weight("EAS", 32, AncestryService.color("EAS")),
-          new Weight("SAS", 19, AncestryService.color("SAS")),
-          new Weight("MID", 5, AncestryService.color("MID")));
-
   private static final List<Weight> AGE =
       List.of(
           new Weight("18–29", 78, "#B8DCEF"),
@@ -71,19 +61,9 @@ public final class MockPhenotypeData {
 
   private MockPhenotypeData() {}
 
-  /** Ancestry makeup of the matched participants. Counts sum to {@code participants}. */
-  public static List<BreakdownSegment> ancestryBreakdown(int participants) {
-    return breakdown(ANCESTRY, participants);
-  }
-
   /** Age makeup of the same matched participants, so it sums to {@code participants} too. */
   public static List<BreakdownSegment> ageBreakdown(int participants) {
     return breakdown(AGE, participants);
-  }
-
-  /** A use case's own ancestry counts, in the usual group order and colors. */
-  public static List<BreakdownSegment> ancestryBreakdown(List<PhenotypeFixtures.Group> counts, int participants) {
-    return breakdown(ANCESTRY, counts, participants);
   }
 
   /** A use case's own age counts, in the usual group order and colors. */
