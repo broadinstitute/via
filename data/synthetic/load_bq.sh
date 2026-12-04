@@ -9,7 +9,7 @@
 # the dataset.
 set -euo pipefail
 
-DATASET="${1:-aou-via-dev:foxtrot_synthetic_marymorg}"
+DATASET="${1:-aou-via-dev:foxtrot_synthetic}"
 VAT_TABLE="${2:-v3}"
 DIR="data/synthetic"
 
