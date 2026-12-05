@@ -90,7 +90,7 @@ describe("LearnMore", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Learn more" }));
     const form = screen.getByRole("form", { name: "Contact us" });
-    expect(form).toHaveTextContent("Opens your email app, addressed to help@example.org.");
+    expect(form).toHaveTextContent("Clicking 'Continue' will open your email app, with your drafted email addressed to help@example.org.");
 
     const subject = within(form).getByLabelText("Subject");
     expect(subject).toHaveValue("VIA: a question");
