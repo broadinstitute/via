@@ -3,31 +3,35 @@ import colors, { alpha } from "../../libs/colors";
 import { useFocus, useHover } from "../../libs/hooks";
 import * as Style from "../../libs/style";
 import { mailtoHref } from "../../utils/mailto";
-import { ChevronRightIcon, InfoIcon } from "../icons";
+import { ChevronRightIcon } from "../icons";
 import Clickable from "./Clickable";
 import Modal from "./Modal";
 
 const styles = {
-  // A soft accent pill: the info icon says what's behind it, the chevron that it opens. Tinted
-  // rather than outlined, so it invites a click without competing with the figures around it.
+  // An inline text link, ending the sentence it follows in that sentence's own size, so it reads
+  // as part of the explanation rather than a control beside it. The soft underline marks it as a
+  // link at rest; it firms up on hover. The chevron says it opens something.
   trigger: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 4,
-    padding: "2px 6px 2px 5px",
+    display: "inline",
+    padding: 0,
     border: "none",
-    borderRadius: 999,
-    background: alpha(colors.textAccent, 0.07),
+    background: "none",
     color: colors.textAccent,
-    fontFamily: "inherit",
-    fontSize: 11,
+    font: "inherit",
+    fontStyle: "normal",
     fontWeight: 600,
-    lineHeight: "16px",
+    textDecoration: "underline",
+    textDecorationColor: alpha(colors.textAccent, 0.35),
+    textUnderlineOffset: 2,
     whiteSpace: "nowrap",
     cursor: "pointer",
   },
   triggerHover: {
-    background: colors.bgAccent,
+    textDecorationColor: colors.textAccent,
+  },
+  triggerIcon: {
+    marginLeft: 2,
+    verticalAlign: "-1px",
   },
   contact: {
     display: "flex",
@@ -111,9 +115,8 @@ export default function LearnMore({ title, label = "Learn more", style, learnMor
         aria-haspopup="dialog"
         {...hoverProps}
       >
-        <InfoIcon size={12} aria-hidden="true" />
         {label}
-        <ChevronRightIcon size={11} aria-hidden="true" />
+        <ChevronRightIcon size={11} style={styles.triggerIcon} aria-hidden="true" />
       </button>
       {open && (
         <Modal title={title} onClose={() => setOpen(false)}>

@@ -9,8 +9,7 @@ import AllOfUs from "../common/AllOfUs.tsx";
 const KNOWN_ISSUE_URL = "https://support.researchallofus.org/hc/en-us/article_attachments/55135196701076";
 
 const styles = {
-  wrap: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 },
-  wrapCentered: { alignItems: "center", textAlign: "center" },
+  centered: { display: "block", textAlign: "center" },
   paragraph: { margin: "0 0 12px" },
   reportLink: { color: colors.textAccent, fontWeight: 600, textDecoration: "none" },
   reportLinkHover: { textDecoration: "underline" },
@@ -54,13 +53,13 @@ const LEARN_MORE: LearnMoreContent = {
 
 /**
  * Stands in for every phenotype-matched figure of a chromosome Y variant, in the table and in
- * Review (`centered` for the table's merged cell): the message, then a Learn more link to the
- * reason, the All of Us report that documents it, and a way to ask about it.
+ * Review (`centered` for the table's merged cell): one sentence, ending in a Learn more link to
+ * the reason, the All of Us report that documents it, and a way to ask about it.
  */
 export default function ChrYUnsupported({ centered = false }: { centered?: boolean }) {
   return (
-    <span style={{ ...styles.wrap, ...(centered ? styles.wrapCentered : undefined) }}>
-      <span>chrY is not supported for phenotype-matched cohorts</span>
+    <span style={centered ? styles.centered : undefined}>
+      chrY is not supported for phenotype-matched cohorts.{" "}
       <LearnMore title="chrY and phenotype-matched cohorts" {...LEARN_MORE} />
     </span>
   );
