@@ -100,18 +100,18 @@ const styles = {
     flex: 1,
     minWidth: 0,
   },
-  railGene: {
-    fontSize: 12.5,
-    fontWeight: 600,
-    color: colors.textPrimary,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
+  // The variant leads, as in the detail's header; its gene is the supporting line beneath. A long
+  // ID wraps rather than truncating, since every character of it matters.
   railVariant: {
     ...Style.elements.mono,
-    fontSize: 10.5,
-    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: 600,
+    color: colors.textPrimary,
+    overflowWrap: "anywhere",
+  },
+  railGene: {
+    fontSize: 11,
+    color: colors.textSecondary,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
@@ -290,8 +290,8 @@ export default function ReviewView({
                     >
                       <VerdictGlyph tone={tone} size={20} solid={i === index} />
                       <span style={styles.railText}>
-                        {row.cohort && <span style={styles.railGene}>{row.cohort.gene}</span>}
                         <span style={styles.railVariant}>{row.variant}</span>
+                        {row.cohort && <span style={styles.railGene}>{row.cohort.gene}</span>}
                       </span>
                       {showRatio && <span style={styles.railRatio}>{formatRatio(row.enrichment!.ratio)}</span>}
                     </button>

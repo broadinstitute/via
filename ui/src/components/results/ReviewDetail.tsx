@@ -34,6 +34,9 @@ const STACKED_QUERY = "(max-width: 1000px)";
 
 // Every section shares one rhythm: an eyebrow title, then its content, 24px apart. The two tables
 // sit side by side so the whole view fits the window's height without scrolling.
+// A fact's left padding plus its hairline.
+const FACT_INSET = 17;
+
 const styles = {
   root: {
     display: "flex",
@@ -47,49 +50,43 @@ const styles = {
     gap: 32,
     alignItems: "start",
   },
-  // Identity on the left, annotation facts on the right, both two lines tall so they share a
-  // rhythm: the name line over the description line, and each fact's label over its value.
+  // The variant on the left, everything known about it on the right as labeled facts (each a label
+  // over its value), centered on each other.
+  // The variant takes at most 40% of the width, wrapping past that, so the facts always have the
+  // rest; they wrap onto further rows when they run out of room.
   identity: {
     display: "flex",
-    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: "12px 24px",
+    gap: 24,
   },
   identityText: {
+    flex: "0 1 auto",
+    maxWidth: "40%",
     display: "flex",
     flexDirection: "column",
     gap: 3,
     minWidth: 0,
   },
-  // Two lines in two voices. The name line is how a clinician says the variant ("LDLR
-  // p.Cys681Ter"): the gene and its protein change together, in primary ink. The description
-  // line holds the supporting facts, the consequence category and the genomic coordinate, in
-  // secondary. Neither wraps: a long protein change truncates, with the full text in its title.
-  // Both lines have fixed heights: baseline-aligning two type sizes makes a flex row a few pixels
-  // taller than its line-height, so without them the header grew whenever a variant had a
-  // protein change, and stepping through variants jogged everything below it.
+  // The variant itself, the thing under review, in primary ink. A long ID (a large indel) wraps
+  // rather than truncating, since every character of it matters; only then does the header grow.
+  // A variant with no annotations adds a line beneath saying why.
   nameLine: {
     display: "flex",
     alignItems: "baseline",
     gap: 10,
     minWidth: 0,
-    height: 26,
+    minHeight: 26,
     lineHeight: "26px",
     color: colors.textPrimary,
   },
-  gene: {
+  // Mono, like every variant ID in the app, and the largest type in the header.
+  variantId: {
+    ...Style.elements.mono,
     fontSize: 20,
     fontWeight: 700,
-    flexShrink: 0,
-  },
-  proteinChange: {
-    ...Style.elements.mono,
-    fontSize: 16,
     minWidth: 0,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
+    overflowWrap: "anywhere",
   },
   descriptionLine: {
     display: "flex",
@@ -103,26 +100,37 @@ const styles = {
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
-  variantId: {
+  // Long for frameshifts and indels, so capped and truncated; the full text is in its title.
+  proteinChange: {
     ...Style.elements.mono,
+    display: "block",
+    maxWidth: 180,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
   },
-  // The variant's annotations as labelled facts, like the blocks of the summary strip.
+  // The variant's annotations as labelled facts, like the blocks of the summary strip, divided by
+  // hairlines. Each fact carries the hairline on its left, so the row that wraps would start with
+  // one: the list is pulled left by one fact's padding and hairline, and that strip is clipped,
+  // which hides the leading hairline of every row however they wrap. (Tooltips render in a
+  // portal, so the clip can't cut them off.)
   facts: {
+    flex: "0 1 auto",
+    minWidth: 0,
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "stretch",
-    margin: 0,
+    rowGap: 12,
+    margin: `0 0 0 -${FACT_INSET}px`,
+    clipPath: `inset(-8px -8px -8px ${FACT_INSET}px)`,
   },
   fact: {
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
     gap: 6,
-    padding: "0 16px",
+    padding: `0 ${FACT_INSET - 1}px 0 ${FACT_INSET - 1}px`,
     borderLeft: `1px solid ${colors.border}`,
-  },
-  factFirst: {
-    paddingLeft: 0,
-    borderLeft: "none",
   },
   factValue: {
     display: "flex",
@@ -326,37 +334,42 @@ export default function ReviewDetail({
     <div style={styles.root}>
       <header style={styles.identity}>
         <div style={styles.identityText}>
-          {cohort ? (
-            <div style={styles.nameLine}>
-              <span style={styles.gene}>{cohort.gene}</span>
-              {cohort.proteinChange && (
-                <span style={styles.proteinChange} title={cohort.proteinChange}>
-                  {cohort.proteinChange}
+          <div style={styles.nameLine}>
+            <span style={styles.variantId}>
+              {row.variant}
+            </span>
+          </div>
+          {!cohort && (
+            <div style={styles.descriptionLine}>
+              {isParseableVariant(row.variant) ? (
+                <span>
+                  Not observed in <AllOfUs /> · no annotations or frequencies to compare
                 </span>
+              ) : (
+                <span>Couldn't parse variant</span>
               )}
             </div>
-          ) : (
-            <div style={styles.nameLine}>
-              <span style={styles.gene}>
-                {isParseableVariant(row.variant) ? <>Not observed in <AllOfUs /></> : "Couldn't parse variant"}
-              </span>
-            </div>
           )}
-          <div style={styles.descriptionLine}>
-            {cohort && (
-              <>
-                <span>{cohort.consequence}</span>
-                <span aria-hidden="true">·</span>
-              </>
-            )}
-            <span style={styles.variantId}>{row.variant}</span>
-            {!cohort && <span>· no annotations or frequencies to compare</span>}
-          </div>
         </div>
         {cohort && (
           <dl style={styles.facts}>
+            <Fact label="Gene" title="Gene symbol">
+              {cohort.gene}
+            </Fact>
+            <Fact label="Consequence" title="Most severe predicted consequence">
+              {cohort.consequence}
+            </Fact>
+            <Fact label="Protein change" title="HGVS protein change">
+              {cohort.proteinChange ? (
+                <span style={styles.proteinChange} title={cohort.proteinChange}>
+                  {cohort.proteinChange}
+                </span>
+              ) : (
+                "—"
+              )}
+            </Fact>
             {cohort.clinvarSignificance && (
-              <Fact label="ClinVar" title="ClinVar classification and review stars" first>
+              <Fact label="ClinVar" title="ClinVar classification and review stars">
                 <ClinvarBadge
                   significance={cohort.clinvarSignificance}
                   stars={cohort.clinvarStars}
@@ -365,7 +378,7 @@ export default function ReviewDetail({
                 />
               </Fact>
             )}
-            <Fact label="SpliceAI" title="SpliceAI delta score, 0 to 1" first={!cohort.clinvarSignificance}>
+            <Fact label="SpliceAI" title="SpliceAI delta score, 0 to 1">
               {cohort.spliceAi.toFixed(2)}
             </Fact>
             <Fact
@@ -704,9 +717,9 @@ function Connective({ children }: { children: string }) {
 }
 
 /** One labelled annotation in the header: a small label over its value. */
-function Fact({ label, title, first = false, children }: { label: string; title: string; first?: boolean; children: ReactNode }) {
+function Fact({ label, title, children }: { label: string; title: string; children: ReactNode }) {
   return (
-    <div style={{ ...styles.fact, ...(first ? styles.factFirst : undefined) }} title={title}>
+    <div style={styles.fact} title={title}>
       <dt style={Style.elements.eyebrow}>{label}</dt>
       <dd style={{ ...styles.factValue, margin: 0 }}>{children}</dd>
     </div>
