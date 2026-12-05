@@ -129,14 +129,21 @@ describe("ReviewView", () => {
       "6 alleles observed among participants with Familial hypercholesterolemia, 0.23 expected at the cohort-wide rate: more than chance can explain.",
     );
 
-    // Four tiles: p with its Bonferroni figure, the odds ratio with its interval, observed vs
-    // expected with the ancestry-adjusted expectation, and carriers.
+    // Four tiles: p with its Bonferroni figure, the odds ratio with its interval, carriers, and
+    // observed vs expected with the ancestry-adjusted expectation.
     const evidence = screen.getByRole("region", { name: /^Evidence/ });
     // Two tests, not three: the variant with no comparison ran none, so it doesn't count.
     expect(evidence).toHaveTextContent("< 0.001< 0.001 after Bonferroni, 2 tests");
     expect(evidence).toHaveTextContent("3395% CI 11 – 86");
     expect(evidence).toHaveTextContent("6 vs 0.231.0 expected adjusting for ancestry");
     expect(evidence).toHaveTextContent("6 of 1000 hom · 6 het · 1 P/LP in trans");
+    // Each tile closes with what its result means, in plain words.
+    expect(within(evidence).getAllByRole("paragraph").map((p) => p.textContent)).toEqual([
+      "Unlikely to be chance, even allowing for every variant tested.",
+      "Matched participants are more likely to carry it than everyone else.",
+      "Out of 100 participants with Familial hypercholesterolemia, 6 were carriers for this variant.",
+      "About 26× as many copies as a group this size usually has.",
+    ]);
     // The section title and each of the four tiles explain themselves.
     expect(within(evidence).getAllByRole("button", { name: "More information" })).toHaveLength(5);
 

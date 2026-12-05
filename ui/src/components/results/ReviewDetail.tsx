@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import colors, { POPMAX_BACKGROUND } from "../../libs/colors";
 import { useMediaQuery } from "../../libs/hooks";
 import * as Style from "../../libs/style";
-import type { BreakdownSegment } from "../../types/results";
+import type { BreakdownSegment, FilteredVariantWithStats } from "../../types/results";
 import { ancestryContext, largestMatchedAncestry, type ComparisonRow } from "../../utils/comparison";
 import { clinvarSearchUrl } from "../../utils/externalLinks";
 import { describeAlternatives } from "../../utils/phenotypes";
@@ -18,7 +18,7 @@ import {
   formatRatio,
   formatSig,
 } from "../../utils/format";
-import { MIN_ALLELES_FOR_ENRICHMENT, SIMILARITY_FOLD } from "../../utils/statistics";
+import { MIN_ALLELES_FOR_ENRICHMENT, SIMILARITY_FOLD, type Enrichment } from "../../utils/statistics";
 import { SUBPOP_COLOR, SUBPOP_LABEL } from "../../utils/subpopulations";
 import AllOfUs from "../common/AllOfUs";
 import InfoLabel from "../common/InfoLabel";
@@ -189,7 +189,8 @@ const styles = {
     minHeight: 38,
     color: colors.textBody,
   },
-  // Evidence: a row of stat tiles, each a label over a headline figure over a short reading of it.
+  // Evidence: a row of stat tiles, each a label over a headline figure over its support, closed by
+  // a sentence saying in plain words what the result means.
   evidence: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
@@ -227,6 +228,14 @@ const styles = {
     lineHeight: "15px",
     minHeight: 30,
     color: colors.textSecondary,
+  },
+  // Starts on the same line in every tile, since the note above it always takes two lines.
+  tileMeaning: {
+    paddingTop: 8,
+    borderTop: `1px solid ${colors.border}`,
+    fontSize: 12,
+    lineHeight: "17px",
+    color: colors.textBody,
   },
   // Head to head and ancestry share one table treatment.
   table: {
@@ -427,6 +436,7 @@ export default function ReviewDetail({
                   ? `${formatPValue(Math.min(1, enrichment.pValue * candidateCount))} after Bonferroni, ${candidateCount} tests`
                   : "one test"
               }
+              meaning={pValueMeaning(enrichment.pValue, candidateCount)}
               tooltip={
                 "The chance of seeing a split of alternate alleles between matched participants and the rest of the cohort at least this uneven, if the phenotype filter made no difference. " +
                 "Smaller is stronger evidence. Exact rather than approximate, so it holds up at the small counts typical here. " +
@@ -438,10 +448,27 @@ export default function ReviewDetail({
               label="Odds ratio"
               value={enrichment.ci || enrichment.matchedAc > 0 ? formatSig(enrichment.oddsRatio) : "—"}
               note={enrichment.ci ? `95% CI ${formatInterval(enrichment.ci)}` : "no carriers on either side"}
+              meaning={oddsRatioMeaning(enrichment)}
               tooltip={
                 "The odds of carrying this allele among matched participants divided by the odds among everyone else in the cohort: the standard case–control effect size, and the one that pairs with Fisher's test. " +
                 "Above 1 means more common in the matched group. For a rare variant it is nearly the same as the fold change in the verdict; for a common one it runs higher. " +
                 "The 95% interval underneath is exact, from the same model as Fisher's test, and it is what decides the verdict. With no carriers on one side, one end stays open: the data can only rule out a difference in the other direction."
+              }
+            />
+            <StatTile
+              label="Matched carriers"
+              value={
+                <>
+                  {formatInt(matched.homozygotes + matched.heterozygotes)}
+                  <Connective>of</Connective>
+                  {formatInt(participantCount)}
+                </>
+              }
+              note={`${formatInt(matched.homozygotes)} hom · ${formatInt(matched.heterozygotes)} het · ${formatInt(matched.clinvarPlpInTrans)} P/LP in trans`}
+              meaning={carriersMeaning(matched, participantCount, describeAlternatives(phenotypes))}
+              tooltip={
+                "How many of the matched participants carry at least one copy of this allele, split into homozygous and heterozygous carriers. " +
+                "For a recessive condition, homozygotes and carriers with a ClinVar pathogenic or likely pathogenic variant in trans are the participants whose genotype could explain their phenotype."
               }
             />
             <StatTile
@@ -458,26 +485,12 @@ export default function ReviewDetail({
                   ? `${formatExpected(enrichment.expectedAdjustedAc)} expected adjusting for ancestry`
                   : "expected at the cohort-wide rate"
               }
+              meaning={observedMeaning(enrichment)}
               tooltip={
                 "Alternate alleles actually seen among matched participants, against how many the cohort-wide frequency predicts for a group this size. " +
                 "The gap between the two is the signal in its most direct form. " +
                 "The adjusted figure underneath re-weights that expectation by the matched cohort's ancestry makeup, using the variant's frequency in each All of Us ancestry group; " +
                 "if it differs much from the cohort-wide expectation, ancestry rather than the phenotype filter may explain part of the gap."
-              }
-            />
-            <StatTile
-              label="Matched carriers"
-              value={
-                <>
-                  {formatInt(matched.homozygotes + matched.heterozygotes)}
-                  <Connective>of</Connective>
-                  {formatInt(participantCount)}
-                </>
-              }
-              note={`${formatInt(matched.homozygotes)} hom · ${formatInt(matched.heterozygotes)} het · ${formatInt(matched.clinvarPlpInTrans)} P/LP in trans`}
-              tooltip={
-                "How many of the matched participants carry at least one copy of this allele, split into homozygous and heterozygous carriers. " +
-                "For a recessive condition, homozygotes and carriers with a ClinVar pathogenic or likely pathogenic variant in trans are the participants whose genotype could explain their phenotype."
               }
             />
           </div>
@@ -677,16 +690,79 @@ function verdictSentence(row: ComparisonRow, condition: string): ReactNode {
   }
 }
 
+// The usual bar for "unlikely to be chance", matching the 95% interval behind the verdict.
+const SIGNIFICANCE = 0.05;
+
+// How far observed and expected can differ before the plain reading stops saying "about as many".
+const NOTABLE_FOLD = 1.5;
+
+// The sentences closing each evidence tile: what the result means, in words a non-statistician
+// would use. One short sentence each; the tooltips keep the precise definitions.
+
+function pValueMeaning(pValue: number, tests: number): string {
+  if (Math.min(1, pValue * tests) < SIGNIFICANCE) {
+    return tests > 1 ? "Unlikely to be chance, even allowing for every variant tested." : "Unlikely to be chance alone.";
+  }
+  if (pValue < SIGNIFICANCE) return "Could be chance once every variant tested is taken into account.";
+  return "A difference like this could easily be chance.";
+}
+
+function oddsRatioMeaning(enrichment: Enrichment): string {
+  const { ci, matchedAc } = enrichment;
+  if (!ci) {
+    return matchedAc === 0
+      ? "Nobody in the cohort carries it, so there's nothing to compare."
+      : "Everyone in the cohort carries it, so there's nothing to compare.";
+  }
+  if (ci[0] > 1) return "Matched participants are more likely to carry it than everyone else.";
+  if (ci[1] < 1) return "Matched participants are less likely to carry it than everyone else.";
+  if (ci[0] >= 1 / SIMILARITY_FOLD && ci[1] <= SIMILARITY_FOLD) {
+    return "Matched participants carry it at about the same rate as everyone else.";
+  }
+  return "Could be more or less common in matched participants; the data can't yet tell.";
+}
+
+function observedMeaning({ matchedAc: observed, expectedMatchedAc: expected }: Enrichment): string {
+  if (observed === 0) {
+    if (expected === 0) return "Nobody in the cohort carries it, so none were expected.";
+    return expected < 1
+      ? "None seen, but so few were expected that this says little."
+      : "None seen, where a group this size would usually have some.";
+  }
+  const fold = expected > 0 ? observed / expected : Infinity;
+  if (fold >= NOTABLE_FOLD) {
+    return Number.isFinite(fold)
+      ? `About ${formatRatio(fold)} as many copies as a group this size usually has.`
+      : "Copies seen where a group this size would usually have none.";
+  }
+  if (fold <= 1 / NOTABLE_FOLD) return "Fewer copies than a group this size usually has.";
+  return "About as many copies as a group this size usually has.";
+}
+
+/** `condition` is the filter's conditions as alternatives, "A or B". */
+function carriersMeaning(
+  { homozygotes, heterozygotes }: FilteredVariantWithStats,
+  participantCount: number,
+  condition: string,
+): string {
+  const carriers = homozygotes + heterozygotes;
+  const were =
+    carriers === 0 ? "none were carriers" : carriers === 1 ? "1 was a carrier" : `${formatInt(carriers)} were carriers`;
+  return `Out of ${formatInt(participantCount)} participants with ${condition}, ${were} for this variant.`;
+}
+
 interface StatTileProps {
   label: string;
   /** The headline figure; join two figures with <Connective>. */
   value: ReactNode;
   note: string;
+  /** One short sentence saying what this result means, in plain words. */
+  meaning: string;
   /** What the figure is and how to read it, for the info icon beside the label. */
   tooltip: string;
 }
 
-function StatTile({ label, value, note, tooltip }: StatTileProps) {
+function StatTile({ label, value, note, meaning, tooltip }: StatTileProps) {
   return (
     <div style={styles.tile}>
       <span style={Style.elements.eyebrow}>
@@ -694,6 +770,7 @@ function StatTile({ label, value, note, tooltip }: StatTileProps) {
       </span>
       <span style={styles.tileValue}>{value}</span>
       <span style={styles.tileNote}>{note}</span>
+      <p style={{ ...styles.tileMeaning, margin: 0 }}>{meaning}</p>
     </div>
   );
 }

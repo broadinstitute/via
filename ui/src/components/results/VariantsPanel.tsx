@@ -872,7 +872,7 @@ export default function VariantsPanel({
           columnHelper.accessor((row) => row.matched?.cohortAf, {
             id: "matchedFreq",
             enableSorting: hasPhenotypeFilter,
-            header: () => <FrequencyHeader tooltip="Allele frequency among phenotype-matched participants, over the allele count and number behind it." />,
+            header: () => <FrequencyHeader/>,
             cell: ({ row }) => {
               const stats = row.original.matched;
               return stats ? <FrequencyCell af={stats.cohortAf} ac={stats.cohortAc} an={stats.cohortAn} /> : <NotAvailable />;
@@ -882,14 +882,14 @@ export default function VariantsPanel({
           columnHelper.accessor((row) => row.matched?.homozygotes, {
             id: "homozygotes",
             enableSorting: hasPhenotypeFilter,
-            header: () => <InfoLabel tooltip="Matched participants carrying two copies of this allele.">Hom</InfoLabel>,
+            header: () => <InfoLabel tooltip="Count of phenotype-matched participants carrying two copies of this allele.">Hom</InfoLabel>,
             cell: ({ row }) => row.original.matched?.homozygotes ?? <NotAvailable />,
             sortUndefined: "last",
           }),
           columnHelper.accessor((row) => row.matched?.heterozygotes, {
             id: "heterozygotes",
             enableSorting: hasPhenotypeFilter,
-            header: () => <InfoLabel tooltip="Matched participants carrying one copy of this allele.">Het</InfoLabel>,
+            header: () => <InfoLabel tooltip="Count of phenotype-matched participants carrying one copy of this allele.">Het</InfoLabel>,
             cell: ({ row }) => row.original.matched?.heterozygotes ?? <NotAvailable />,
             sortUndefined: "last",
           }),
@@ -1348,7 +1348,7 @@ export default function VariantsPanel({
                               </div>
                             </div>
                           )}
-                          {onReview && (
+                          {onReview && cohort.annotated && (
                             <div style={styles.detailActions}>
                               <Clickable
                                 style={Style.buttons.accent}
