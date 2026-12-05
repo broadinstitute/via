@@ -32,10 +32,11 @@ import { verdictTone } from "./verdictTone";
 // Below this the two tables no longer fit beside each other and stack instead.
 const STACKED_QUERY = "(max-width: 1000px)";
 
-// Every section shares one rhythm: an eyebrow title, then its content, 24px apart. The two tables
-// sit side by side so the whole view fits the window's height without scrolling.
-// A fact's left padding plus its hairline.
-const FACT_INSET = 17;
+// The space on either side of a fact, inside the hairline that divides it from the one before.
+const FACT_PADDING = 16;
+const FACT_HAIRLINE = 1;
+// How far a fact's content sits from its left edge: its hairline plus its padding.
+const FACT_INSET = FACT_HAIRLINE + FACT_PADDING;
 
 const styles = {
   root: {
@@ -128,8 +129,8 @@ const styles = {
     flexDirection: "column",
     justifyContent: "space-between",
     gap: 6,
-    padding: `0 ${FACT_INSET - 1}px 0 ${FACT_INSET - 1}px`,
-    borderLeft: `1px solid ${colors.border}`,
+    padding: `0 ${FACT_PADDING}px`,
+    borderLeft: `${FACT_HAIRLINE}px solid ${colors.border}`,
   },
   factValue: {
     display: "flex",
