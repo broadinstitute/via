@@ -242,11 +242,19 @@ describe("VariantsPanel", () => {
 
     const yRow = screen.getByText("Y-2787412-C-T").closest("tr")!;
     expect(yRow).toHaveTextContent("chrY is not supported for phenotype-matched cohorts");
-    expect(within(yRow).getByRole("link", { name: "See Known Issue #5 in the CDRv9 Quality Report" })).toHaveAttribute(
+    expect(within(yRow).queryByRole("button", { name: "More information" })).not.toBeInTheDocument();
+
+    // Learn more opens the explanation, with the report linked inside, without toggling the row.
+    fireEvent.click(within(yRow).getByRole("button", { name: "Learn more" }));
+    const dialog = screen.getByRole("dialog", { name: "chrY and phenotype-matched cohorts" });
+    expect(within(dialog).getByRole("link", { name: /Known Issue #5 in the CDRv9 Quality Report/ })).toHaveAttribute(
       "href",
       "https://support.researchallofus.org/hc/en-us/article_attachments/55135196701076",
     );
-    expect(within(yRow).queryByRole("button", { name: "More information" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("form", { name: "Contact us" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.getElementById("variant-detail-Y-2787412-C-T")).not.toBeInTheDocument();
 
     // Other chromosomes keep their figures and don't get the message.
     const autosomeRow = screen.getByText("2-122517541-C-G").closest("tr")!;

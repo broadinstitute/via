@@ -176,11 +176,12 @@ const styles = {
     fontVariantNumeric: "tabular-nums",
     opacity: 0.85,
   },
-  // Indented to start under the word, past the glyph.
-  chrYNote: {
-    margin: "0 0 8px",
+  // Stands in for the whole matched column when there's no matched cohort to compare; the verdict
+  // above says why.
+  unsupportedCell: {
     color: colors.textMuted,
     fontStyle: "italic",
+    fontSize: 11.5,
   },
   verdictSentence: {
     margin: "0 0 0 34px",
@@ -492,11 +493,6 @@ export default function ReviewDetail({
           >
             Head to head
           </SectionTitle>
-          {unsupported && (
-            <p style={styles.chrYNote}>
-              <ChrYUnsupported />
-            </p>
-          )}
           {cohort ? (
             <table style={styles.table}>
               <colgroup>
@@ -521,16 +517,19 @@ export default function ReviewDetail({
                   metric="Participants"
                   left={cohort.aouAllAn !== null ? formatInt(Math.round(cohort.aouAllAn / 2)) : null}
                   right={unsupported ? null : formatInt(participantCount)}
+                  unsupported={unsupported ? { rowSpan: COMPARE_ROWS, message: "Not supported on chrY" } : undefined}
                 />
                 <CompareRow
                   metric="Allele frequency"
                   left={cohort.aouAllAf !== null ? <Frequency af={cohort.aouAllAf} /> : null}
                   right={matched ? <Frequency af={matched.cohortAf} /> : null}
+                  spanned={unsupported}
                 />
                 <CompareRow
                   metric="AC / AN"
                   left={cohort.aouAllAc !== null && cohort.aouAllAn !== null ? formatAcAn(cohort.aouAllAc, cohort.aouAllAn) : null}
                   right={matched ? formatAcAn(matched.cohortAc, matched.cohortAn) : null}
+                  spanned={unsupported}
                 />
                 <CompareRow
                   metric="Highest ancestry"
@@ -554,6 +553,7 @@ export default function ReviewDetail({
                       </span>
                     ) : null
                   }
+                  spanned={unsupported}
                 />
               </tbody>
             </table>
@@ -722,19 +722,34 @@ function SectionTitle({ id, children, tooltip }: { id: string; children: ReactNo
   );
 }
 
+// The head-to-head table's rows, which an unsupported matched column spans.
+const COMPARE_ROWS = 4;
+
 interface CompareRowProps {
   metric: string;
   /** Rendered as-is; null draws the "not available" dash. */
   left: ReactNode | null;
   right: ReactNode | null;
+  /** On the first row: one message spanning the whole matched column, in place of its values. */
+  unsupported?: { rowSpan: number; message: string };
+  /** On the rows after it: the matched cell is left out, since the first row's spans it. */
+  spanned?: boolean;
 }
 
-function CompareRow({ metric, left, right }: CompareRowProps) {
+function CompareRow({ metric, left, right, unsupported, spanned = false }: CompareRowProps) {
   return (
     <tr>
       <td style={{ ...styles.td, ...styles.metric }}>{metric}</td>
       <td style={styles.td}>{left === null ? <NotAvailable /> : <span style={styles.value}>{left}</span>}</td>
-      <td style={styles.td}>{right === null ? <NotAvailable /> : <span style={styles.value}>{right}</span>}</td>
+      {unsupported ? (
+        <td style={{ ...styles.td, ...styles.unsupportedCell }} rowSpan={unsupported.rowSpan}>
+          {unsupported.message}
+        </td>
+      ) : (
+        !spanned && (
+          <td style={styles.td}>{right === null ? <NotAvailable /> : <span style={styles.value}>{right}</span>}</td>
+        )
+      )}
     </tr>
   );
 }
