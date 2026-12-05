@@ -80,7 +80,6 @@ const styles = {
     lineHeight: "26px",
     color: colors.textPrimary,
   },
-  // Mono, like every variant ID in the app, and the largest type in the header.
   variantId: {
     ...Style.elements.mono,
     fontSize: 20,
@@ -100,7 +99,6 @@ const styles = {
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
-  // Long for frameshifts and indels, so capped and truncated; the full text is in its title.
   proteinChange: {
     ...Style.elements.mono,
     display: "block",
@@ -109,11 +107,7 @@ const styles = {
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  // The variant's annotations as labelled facts, like the blocks of the summary strip, divided by
-  // hairlines. Each fact carries the hairline on its left, so the row that wraps would start with
-  // one: the list is pulled left by one fact's padding and hairline, and that strip is clipped,
-  // which hides the leading hairline of every row however they wrap. (Tooltips render in a
-  // portal, so the clip can't cut them off.)
+  // The variant's annotations as labeled facts
   facts: {
     flex: "0 1 auto",
     minWidth: 0,
