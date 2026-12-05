@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { fetchDataSourceVersions, UNKNOWN_VERSION } from "../api/dataSourceVersions";
 import colors from "../libs/colors";
+import { mailtoHref, SUPPORT_EMAIL } from "../utils/mailto";
 
 // A bar above the search form when this deployment is pointed at a VAT or CDR the API has no
 // source versions for, so some of what a result is read from is unidentified. It names the VAT or
@@ -9,7 +10,6 @@ import colors from "../libs/colors";
 // the bar says so, and says to treat the results with care. Nothing is shown while the
 // versions load or if they can't be fetched: the settings panel is where that failure is explained.
 
-const SUPPORT_EMAIL = "workbench-support@verily.com";
 const SUPPORT_SUBJECT = "VIA: data source not found";
 
 /** An input VIA has no source versions for: "VAT version", say, and the value in use. */
@@ -21,8 +21,7 @@ interface Unrecognized {
 /** A support email that already says what wasn't recognized, so the user has nothing to fill in. */
 function supportHref(unrecognized: Unrecognized[]): string {
   const lines = unrecognized.map(({ label, value }) => `- ${label}: ${value ?? "unknown"}`);
-  const body = ["VIA doesn't recognize the following:", "", ...lines].join("\r\n");
-  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(SUPPORT_SUBJECT)}&body=${encodeURIComponent(body)}`;
+  return mailtoHref(SUPPORT_EMAIL, SUPPORT_SUBJECT, ["VIA doesn't recognize the following:", "", ...lines].join("\n"));
 }
 
 const INPUT_LABELS = { vat: "VAT", cdr: "CDR" } as const;
