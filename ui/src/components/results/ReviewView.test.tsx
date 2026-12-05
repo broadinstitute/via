@@ -114,10 +114,10 @@ describe("ReviewView", () => {
     expect(screen.queryByText("vs. all participants")).not.toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: /best-supported first/ });
     const items = within(rail).getAllByRole("button");
-    // Gene over variant, the fold change on the right: the supported signal first, the
+    // Variant over gene, the fold change on the right: the supported signal first, the
     // three-allele row (inconclusive under the interval rule) second, nothing to compare last.
     // Only a verdict gets a fold change; an inconclusive point estimate isn't shown as a finding.
-    expect(items.map((item) => item.textContent)).toEqual(["LDLR2-122517541-C-G26×", "MYH71-100-A-T", "7-55181378-G-A"]);
+    expect(items.map((item) => item.textContent)).toEqual(["2-122517541-C-GLDLR26×", "1-100-A-TMYH7", "7-55181378-G-A"]);
     // Each falls under its group's label, which stands in for a legend.
     expect(rail).toHaveTextContent(/^Departs from cohort-wide1.*Too few alleles1.*No comparison1/);
     expect(items[1]).toHaveAttribute("title", "Inconclusive: too few alleles");
@@ -140,6 +140,9 @@ describe("ReviewView", () => {
     // The section title and each of the four tiles explain themselves.
     expect(within(evidence).getAllByRole("button", { name: "More information" })).toHaveLength(5);
 
+    // The variant leads the header on its own; gene, consequence and protein change are facts on the right.
+    const header = screen.getAllByText("2-122517541-C-G").map((el) => el.closest("header")).find(Boolean)!;
+    expect(header).toHaveTextContent(/^2-122517541-C-GGeneLDLRConsequence.+Protein changep\.Arg123GlyClinVar/);
     // Identity badges are labelled, and pLOF shows even when LOFTEE scored it.
     expect(screen.getAllByText("LDLR").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByTitle(/ClinVar classification/)).toHaveTextContent("ClinVar");
