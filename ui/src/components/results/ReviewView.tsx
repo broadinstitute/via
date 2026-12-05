@@ -100,8 +100,6 @@ const styles = {
     flex: 1,
     minWidth: 0,
   },
-  // The variant leads, as in the detail's header; its gene is the supporting line beneath. A long
-  // ID wraps rather than truncating, since every character of it matters.
   railVariant: {
     ...Style.elements.mono,
     fontSize: 12,

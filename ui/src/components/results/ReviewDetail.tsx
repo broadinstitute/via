@@ -69,8 +69,7 @@ const styles = {
     minWidth: 0,
   },
   // The variant itself, the thing under review, in primary ink. A long ID (a large indel) wraps
-  // rather than truncating, since every character of it matters; only then does the header grow.
-  // A variant with no annotations adds a line beneath saying why.
+  // rather than truncating.
   nameLine: {
     display: "flex",
     alignItems: "baseline",

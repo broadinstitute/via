@@ -114,7 +114,7 @@ describe("ReviewView", () => {
     expect(screen.queryByText("vs. all participants")).not.toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: /best-supported first/ });
     const items = within(rail).getAllByRole("button");
-    // Gene over variant, the fold change on the right: the supported signal first, the
+    // Variant over gene, the fold change on the right: the supported signal first, the
     // three-allele row (inconclusive under the interval rule) second, nothing to compare last.
     // Only a verdict gets a fold change; an inconclusive point estimate isn't shown as a finding.
     expect(items.map((item) => item.textContent)).toEqual(["2-122517541-C-GLDLR26×", "1-100-A-TMYH7", "7-55181378-G-A"]);
