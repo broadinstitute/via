@@ -25,7 +25,7 @@ import InfoLabel from "../common/InfoLabel";
 import InfoTooltip from "../common/InfoTooltip";
 import ClinvarBadge from "../elements/ClinvarBadge";
 import NotAvailable from "../elements/NotAvailable";
-import ChrYUnsupported from "./ChrYUnsupported";
+import SexChromosomeUnsupported from "./SexChromosomeUnsupported";
 import VerdictGlyph from "./VerdictGlyph";
 import { verdictTone } from "./verdictTone";
 
@@ -481,10 +481,13 @@ export default function ReviewDetail({
                   {formatInt(participantCount)}
                 </>
               }
-              note={`${formatInt(matched.homozygotes)} hom · ${formatInt(matched.heterozygotes)} het · ${formatInt(matched.clinvarPlpInTrans)} P/LP in trans`}
+              note={
+                `${formatInt(matched.homozygotes)} hom · ${formatInt(matched.heterozygotes)} het` +
+                (matched.clinvarPlpInTrans !== null ? ` · ${formatInt(matched.clinvarPlpInTrans)} P/LP in trans` : "")
+              }
               tooltip={
                 "How many of the matched participants carry at least one copy of this allele, split into homozygous and heterozygous carriers. " +
-                "For a recessive condition, homozygotes and carriers with a ClinVar pathogenic or likely pathogenic variant in trans are the participants whose genotype could explain their phenotype."
+                "For a recessive condition, homozygotes and carriers with a ClinVar pathogenic or likely pathogenic variant in trans are the participants whose genotype could explain their phenotype. The in-trans count isn't computed yet."
               }
             />
           </div>
@@ -499,9 +502,9 @@ export default function ReviewDetail({
           >
             Head to head
           </SectionTitle>
-          {unsupported && (
+          {row.unsupportedReason && (
             <p style={styles.chrYNote}>
-              <ChrYUnsupported />
+              <SexChromosomeUnsupported reason={row.unsupportedReason} />
             </p>
           )}
           {cohort ? (
@@ -650,7 +653,7 @@ export default function ReviewDetail({
 function verdictSentence(row: ComparisonRow, condition: string): ReactNode {
   const { cohort, matched, enrichment } = row;
   if (!cohort) return "This variant has no cohort-wide frequency, so there is nothing to compare against.";
-  if (row.matchedUnsupported) return <ChrYUnsupported />;
+  if (row.unsupportedReason) return <SexChromosomeUnsupported reason={row.unsupportedReason} />;
   if (!matched) return "No phenotype-matched statistics exist for this variant yet.";
   if (!enrichment) {
     const exceeds =

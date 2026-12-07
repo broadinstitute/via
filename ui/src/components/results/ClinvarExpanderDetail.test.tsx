@@ -60,7 +60,7 @@ describe("ClinvarExpanderDetail", () => {
     expect(screen.getByText("Condition A")).toBeInTheDocument();
     expect(screen.getByText("Condition B")).toBeInTheDocument();
     expect(screen.getByText("14 Feb 2024")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open in ClinVar ↗" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open in ClinVar" })).toHaveAttribute(
       "href",
       "https://www.ncbi.nlm.nih.gov/clinvar/?term=1-12345-A-G",
     );
@@ -90,6 +90,6 @@ describe("ClinvarExpanderDetail", () => {
   it("omits the ClinVar link when there's nothing in ClinVar to open", () => {
     render(<ClinvarExpanderDetail variant={makeVariant({ clinvarSignificance: null, clinvarLastUpdated: null })} />);
 
-    expect(screen.queryByRole("link", { name: "Open in ClinVar ↗" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open in ClinVar" })).not.toBeInTheDocument();
   });
 });

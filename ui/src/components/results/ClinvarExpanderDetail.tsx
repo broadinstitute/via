@@ -9,6 +9,7 @@ import { formatDate } from "../../utils/format";
 import Clickable from "../common/Clickable";
 import ClinvarBadge from "../elements/ClinvarBadge";
 import { clinvarSearchUrl } from "../../utils/externalLinks";
+import { ExternalLinkIcon } from "../icons";
 
 // Past these, the rest collapse behind a "+N more" button.
 const MAX_VISIBLE_CONDITIONS = 2;
@@ -162,7 +163,8 @@ export default function ClinvarExpanderDetail({ variant }: ClinvarExpanderDetail
           onClick={(event) => event.stopPropagation()}
           {...linkHoverProps}
         >
-          Open in ClinVar ↗
+          Open in ClinVar
+          <ExternalLinkIcon size={11} style={{ marginLeft: 4, verticalAlign: "-1px" }} aria-hidden="true" />
         </a>
       )}
     </div>

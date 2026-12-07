@@ -80,4 +80,54 @@ describe("fetchSearchResults", () => {
     expect(results.filteredVariants[0]).toMatchObject({ variant: "Y-49049039-C-A", unsupportedReason: "CHR_Y" });
     expect(results.filteredVariants[1]).toMatchObject({ unsupportedReason: null });
   });
+
+  it("keeps a matched variant's per-ancestry counts, and a null P/LP in trans as null", async () => {
+    stubFetch({
+      ...EMPTY_RESPONSE,
+      filteredVariants: [
+        {
+          variant: "1-5-A-G",
+          gene: "MYH7",
+          consequence: "Missense",
+          hasStats: true,
+          unsupportedReason: null,
+          cohortAc: 7,
+          cohortAn: 300,
+          cohortAf: 0.023333,
+          homozygotes: 1,
+          heterozygotes: 5,
+          clinvarPlpInTrans: null,
+          afRatio: 4.5,
+          ancestryStats: [
+            { ancestry: "EUR", ac: 5, an: 200, af: 0.025, homozygotes: 1, heterozygotes: 3 },
+            { ancestry: "AFR", ac: 2, an: 100, af: 0.02, homozygotes: 0, heterozygotes: 2 },
+          ],
+        },
+      ],
+    });
+
+    const results = await fetchSearchResults({ variants: ["1-5-A-G"], conditionConceptIds: [9000040] });
+
+    expect(results.filteredVariants[0]).toMatchObject({
+      hasStats: true,
+      clinvarPlpInTrans: null,
+      ancestryStats: [
+        { ancestry: "EUR", ac: 5, an: 200 },
+        { ancestry: "AFR", ac: 2, an: 100 },
+      ],
+    });
+  });
+
+  it("keeps CHR_X as a reason too", async () => {
+    stubFetch({
+      ...EMPTY_RESPONSE,
+      filteredVariants: [
+        { variant: "X-5-A-G", gene: "DMD", consequence: null, hasStats: false, unsupportedReason: "CHR_X", ancestryStats: [] },
+      ],
+    });
+
+    const results = await fetchSearchResults({ variants: ["X-5-A-G"], conditionConceptIds: [9000010] });
+
+    expect(results.filteredVariants[0]).toMatchObject({ unsupportedReason: "CHR_X" });
+  });
 });

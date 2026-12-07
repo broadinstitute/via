@@ -6,41 +6,21 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.broadinstitute.variantinterpretation.model.BreakdownSegment;
-import org.broadinstitute.variantinterpretation.model.CohortVariant;
-import org.broadinstitute.variantinterpretation.model.FilteredVariant;
-import org.broadinstitute.variantinterpretation.util.VariantIds;
 
 /**
- * Stand-in phenotype/participant data for the phenotype-matched half of the search results.
+ * Stand-in age breakdown for the phenotype-matched participants -- the one part of the
+ * phenotype-matched half of the search results that's still made up. (Ancestry and the variants'
+ * allele counts are queried now: see AncestryService and MatchedCohortService.)
  *
- * <p>None of this is real. The VAT is a variant-transcript aggregate table with no participant,
- * phenotype, ancestry, or age data in it at all -- and per the VAT design doc it never will have
- * (see docs/vat_schema_mapping.md), so the phenotype-matched panels need a genotype-level data
- * source that doesn't exist yet. Until it does, this makes those panels demo-able: the picked
- * condition's real participant count is split across made-up age groups, and each
- * searched variant gets synthetic stats for a cohort of that size.
- *
- * <p>The stats are derived from the variant's real (well, synthetic-VAT) cohort-wide AoU frequency
- * and seeded off its vid, so a given variant always comes back with the same numbers and its AF
- * ratio stays consistent with the frequency shown for it in the all-participants table.
- *
- * <p>For the demo use cases, curated counts (see PhenotypeFixtures) can stand in for the random
- * ones; everything derived from them -- AN, AF, the zygosity split, the ratio, the breakdowns'
- * colors and percents -- is still worked out here, the same way.
+ * <p>None of this is real. There's no participant-level age data to query yet, so the picked
+ * condition's real participant count is split across made-up age groups, in proportions from the
+ * design mock-ups. For the demo use cases, curated counts (see PhenotypeFixtures) can stand in
+ * for the made-up ones; the colors and percents are still worked out here, the same way.
  */
 public final class MockPhenotypeData {
-
-  // An AF ratio at or above this is what the UI flags as an enrichment worth a look, so the
-  // generated data deliberately puts some variants over the line and keeps the rest under it.
-  private static final double ELEVATED_AF_RATIO = 2.0;
-
-  // Leaves room for a reference allele or two even in the most enriched case -- an AF of exactly
-  // 1.0 in the phenotype-matched cohort would read as a data error rather than a signal.
-  private static final double MAX_COHORT_AF = 0.98;
 
   private record Weight(String label, int weight, String color) {}
 
@@ -54,9 +34,6 @@ public final class MockPhenotypeData {
           new Weight("50–59", 256, "#3B8FC4"),
           new Weight("60–69", 215, "#2569A0"),
           new Weight("70+", 82, "#17456F"));
-
-  /** A use case's hand-picked counts for one variant among its matched participants. */
-  public record CuratedCounts(int cohortAc, int homozygotes, int plpInTrans) {}
 
   private MockPhenotypeData() {}
 
@@ -135,179 +112,5 @@ public final class MockPhenotypeData {
     BigDecimal percent =
         BigDecimal.valueOf(100L * count).divide(BigDecimal.valueOf(participants), 1, RoundingMode.HALF_UP);
     return new BreakdownSegment().label(label).count(count).percent(percent).color(color);
-  }
-
-  /**
-   * Synthetic phenotype-matched stats for each searched variant, in the order searched -- one
-   * FilteredVariant per CohortVariant, so the two tables line up row for row. Generated against a
-   * cohort of {@code participants}, the picked condition's real count: two alleles each and no
-   * missing calls, so every variant with stats reports an AN of twice that.
-   *
-   * <p>A variant that isn't annotated, or that the VAT has no cohort-wide AoU frequency for, comes
-   * back as {@code hasStats: false}: having no participants at all in the full cohort is the one
-   * case where inventing a phenotype-matched count would contradict what the other table shows.
-   */
-  public static List<FilteredVariant> filteredVariants(List<CohortVariant> cohortVariants, int participants) {
-    return filteredVariants(cohortVariants, participants, Map.of());
-  }
-
-  /**
-   * As above, but a variant with an entry in {@code curated} gets those counts instead of random
-   * ones -- the demo use cases' hand-picked numbers.
-   */
-  public static List<FilteredVariant> filteredVariants(
-      List<CohortVariant> cohortVariants, int participants, Map<String, CuratedCounts> curated) {
-    if (participants <= 0) {
-      throw new IllegalArgumentException("participants must be positive, got " + participants);
-    }
-    // Unsupported variants get their placeholder here, before any stats are generated, and take no
-    // part in the rest. A real genotype-level lookup should do the same: leave these vids out of
-    // the query's parameters and merge the placeholders back in at their original positions.
-    List<FilteredVariant> filtered = new ArrayList<>();
-    for (CohortVariant cohortVariant : cohortVariants) {
-      filtered.add(
-          VariantIds.isChrY(cohortVariant.getVariant())
-              ? unsupportedChrY(cohortVariant)
-              : filteredVariant(cohortVariant, participants, curated.get(cohortVariant.getVariant())));
-    }
-    return filtered;
-  }
-
-  private static FilteredVariant filteredVariant(
-      CohortVariant cohortVariant, int participants, CuratedCounts curated) {
-    String variant = cohortVariant.getVariant();
-    if (!Boolean.TRUE.equals(cohortVariant.getAnnotated())) {
-      return withoutStats(variant, null, null);
-    }
-
-    String gene = cohortVariant.getGene().orElse(null);
-    String consequence = cohortVariant.getConsequence().orElse(null);
-    BigDecimal aouAllAf = cohortVariant.getAouAllAf().orElse(null);
-    if (aouAllAf == null || aouAllAf.signum() <= 0) {
-      return withoutStats(variant, gene, consequence);
-    }
-
-    int cohortAn = 2 * participants;
-    // The matched cohort is part of All of Us, so it can't hold more alleles of either kind than
-    // the variant table counts cohort-wide. The UI refuses to compare counts that don't nest.
-    Integer aouAllAc = cohortVariant.getAouAllAc().orElse(null);
-    Integer aouAllAn = cohortVariant.getAouAllAn().orElse(null);
-    if (aouAllAn != null && aouAllAn < cohortAn) {
-      return withoutStats(variant, gene, consequence);
-    }
-    if (curated != null) {
-      if (curated.cohortAc() < 0 || curated.cohortAc() > cohortAn || 2 * curated.homozygotes() > curated.cohortAc()) {
-        throw new IllegalArgumentException("Curated counts " + curated + " for " + variant + " don't fit " + participants);
-      }
-      if (aouAllAc != null && curated.cohortAc() > aouAllAc) {
-        throw new IllegalArgumentException(
-            "Curated counts " + curated + " for " + variant + " exceed its cohort-wide AC of " + aouAllAc);
-      }
-      return withStats(cohortVariant, participants, curated.cohortAc(), curated.homozygotes(), curated.plpInTrans());
-    }
-    Random random = seededRandom(variant);
-    double enrichment = enrichment(random);
-    double cohortAf = Math.min(aouAllAf.doubleValue() * enrichment, MAX_COHORT_AF);
-    int cohortAc = (int) Math.round(cohortAf * cohortAn);
-    // A variant rare enough that even an enriched frequency rounds to zero carriers would show up
-    // as a 0x ratio, hiding exactly the signal this row is meant to demonstrate.
-    if (cohortAc == 0 && enrichment >= ELEVATED_AF_RATIO) {
-      cohortAc = 1 + random.nextInt(3);
-    }
-    // A small cohort can't hold what the bump above, or a high AF, asks for. Keep at least one
-    // reference allele, for the same reason as MAX_COHORT_AF.
-    cohortAc = Math.min(cohortAc, cohortAn - 1);
-    if (aouAllAc != null) {
-      cohortAc = Math.min(cohortAc, aouAllAc);
-    }
-    // Everything below is computed back from the final integer AC, so AF, the zygosity split, and
-    // the ratio all agree with each other and with the AoU frequency they were derived from.
-    cohortAf = (double) cohortAc / cohortAn;
-    int homozygotes = Math.min((int) Math.round(participants * cohortAf * cohortAf), cohortAc / 2);
-    // Carriers (homozygotes + heterozygotes) can't outnumber the cohort, which a small one with a
-    // high AC otherwise would; each extra homozygote carries two alleles on one participant.
-    homozygotes = Math.max(homozygotes, cohortAc - participants);
-    int heterozygotes = cohortAc - 2 * homozygotes;
-    int plpInTrans = plpInTrans(random, heterozygotes, isPathogenic(cohortVariant));
-    return withStats(cohortVariant, participants, cohortAc, homozygotes, plpInTrans);
-  }
-
-  // Shared by the random and curated paths, so both derive AN, AF and the ratio the same way.
-  private static FilteredVariant withStats(
-      CohortVariant cohortVariant, int participants, int cohortAc, int homozygotes, int plpInTrans) {
-    int cohortAn = 2 * participants;
-    double cohortAf = (double) cohortAc / cohortAn;
-    double aouAllAf = cohortVariant.getAouAllAf().orElseThrow().doubleValue();
-    return new FilteredVariant()
-        .variant(cohortVariant.getVariant())
-        .gene(cohortVariant.getGene().orElse(null))
-        .consequence(cohortVariant.getConsequence().orElse(null))
-        .hasStats(true)
-        .cohortAc(cohortAc)
-        .cohortAn(cohortAn)
-        .cohortAf(BigDecimal.valueOf(cohortAf).setScale(6, RoundingMode.HALF_UP))
-        .homozygotes(homozygotes)
-        .heterozygotes(cohortAc - 2 * homozygotes)
-        .clinvarPlpInTrans(plpInTrans)
-        .afRatio(BigDecimal.valueOf(cohortAf / aouAllAf).setScale(2, RoundingMode.HALF_UP))
-        .unsupportedReason(null);
-  }
-
-  private static FilteredVariant unsupportedChrY(CohortVariant cohortVariant) {
-    return withoutStats(
-            cohortVariant.getVariant(),
-            cohortVariant.getGene().orElse(null),
-            cohortVariant.getConsequence().orElse(null))
-        .unsupportedReason(FilteredVariant.UnsupportedReasonEnum.CHR_Y);
-  }
-
-  private static FilteredVariant withoutStats(String variant, String gene, String consequence) {
-    return new FilteredVariant()
-        .variant(variant)
-        .gene(gene)
-        .consequence(consequence)
-        .hasStats(false)
-        .cohortAc(null)
-        .cohortAn(null)
-        .cohortAf(null)
-        .homozygotes(null)
-        .heterozygotes(null)
-        .clinvarPlpInTrans(null)
-        .afRatio(null)
-        .unsupportedReason(null);
-  }
-
-  // Seeded off the vid so a variant's stats are stable across requests (and across restarts) --
-  // the same search has to keep returning the same numbers. String.hashCode is specified, so it's
-  // stable across JVMs, but nearby seeds leave java.util.Random's first draws correlated, and vids
-  // of neighbouring variants are near-identical strings; the splitmix-style mix decorrelates them.
-  private static Random seededRandom(String variant) {
-    long seed = variant.hashCode() * 0x9E3779B97F4A7C15L;
-    seed = (seed ^ (seed >>> 30)) * 0xBF58476D1CE4E5B9L;
-    return new Random(seed ^ (seed >>> 27));
-  }
-
-  // How much more common this variant is among phenotype-matched participants than in the cohort
-  // as a whole. Most variants sit around 1x (background noise), and roughly one in five is
-  // strongly enriched, which is the case the phenotype-matched table exists to surface.
-  private static double enrichment(Random random) {
-    return random.nextInt(5) == 0
-        ? ELEVATED_AF_RATIO + 1 + random.nextDouble() * 22
-        : 0.5 + random.nextDouble() * 1.4;
-  }
-
-  // Participants carrying a ClinVar P/LP variant on the other allele. Only het carriers can have
-  // one, and a variant that's itself P/LP is likelier to turn up as half of a compound het.
-  private static int plpInTrans(Random random, int heterozygotes, boolean pathogenic) {
-    if (heterozygotes == 0 || random.nextInt(pathogenic ? 2 : 3) != 0) {
-      return 0;
-    }
-    return 1 + random.nextInt(Math.min(heterozygotes, 3));
-  }
-
-  private static boolean isPathogenic(CohortVariant cohortVariant) {
-    CohortVariant.ClinvarSignificanceEnum significance = cohortVariant.getClinvarSignificance().orElse(null);
-    return significance == CohortVariant.ClinvarSignificanceEnum.PATHOGENIC
-        || significance == CohortVariant.ClinvarSignificanceEnum.LIKELY_PATHOGENIC;
   }
 }

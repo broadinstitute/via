@@ -9,6 +9,7 @@ import org.broadinstitute.variantinterpretation.datasource.BigQueryService;
 import org.broadinstitute.variantinterpretation.datasource.AncestryService;
 import org.broadinstitute.variantinterpretation.datasource.ConditionLookupService;
 import org.broadinstitute.variantinterpretation.datasource.DataSourceCatalog;
+import org.broadinstitute.variantinterpretation.datasource.MatchedCohortService;
 import org.broadinstitute.variantinterpretation.datasource.QueryUsageMeter;
 import org.broadinstitute.variantinterpretation.api.SystemApi;
 import org.broadinstitute.variantinterpretation.model.BigQueryStatus;
@@ -51,6 +52,7 @@ public class SystemController implements SystemApi {
     tables.add(properties.vatTable());
     ConditionLookupService.CDR_TABLES.forEach(t -> tables.add(properties.cdrTable(t)));
     tables.add(properties.cdrTable(AncestryService.ANCESTRY_PREDS));
+    tables.add(properties.cdrTable(MatchedCohortService.VARIANT_CARRIERS));
 
     List<TableStatus> statuses = tables.stream().map(bigQuery::checkAccess).toList();
     return ResponseEntity.ok(

@@ -54,6 +54,7 @@ const MATCHED: FilteredVariantRow = {
   homozygotes: 0,
   heterozygotes: 2,
   clinvarPlpInTrans: 0,
+  ancestryStats: [],
   afRatio: 1.5,
   unsupportedReason: null,
 };
@@ -357,5 +358,49 @@ describe("VariantsPanel", () => {
     cleanup();
     renderPanel([NOT_IN_AOU], []);
     expect(screen.getByText(cellWithText("Not observed in All of Us"))).not.toHaveStyle({ left: "0px" });
+  });
+
+  /**
+   * An expanded row's panel is laid out against the table above it: the population table's All of
+   * Us, matched and gnomAD groups are as wide as those bands, and ClinVar takes what's left of the
+   * pinned columns after the labels. jsdom has no layout, so the header widths are stubbed.
+   */
+  it("lines an expanded row's population groups up with the table's bands", () => {
+    const bandWidths: Record<string, number> = {
+      expand: 40,
+      variant: 120,
+      gene: 80,
+      consequence: 120,
+      clinvar: 140, // 500 pinned in all
+      allParticipants: 180,
+      matchedScope: 400,
+      gnomad: 200,
+    };
+    const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { width: bandWidths[this.getAttribute("data-column-id") ?? ""] ?? 0 } as DOMRect;
+    });
+    try {
+      renderPanel([IN_AOU_ONLY], [MATCHED]);
+      fireEvent.click(screen.getByRole("button", { name: "Expand row for more detail" }));
+
+      const body = document.getElementById("variant-detail-2-122517541-C-G")!.querySelector("td > div > div")!;
+      // The panel starts 14px in; 190 of the remaining 486 go to the labels, the rest to ClinVar. Then
+      // the three bands, and whatever follows them.
+      expect(body).toHaveStyle({ gridTemplateColumns: "296px 970px 1fr" });
+      const table = body.querySelector("table")!;
+      expect(table).toHaveStyle({ width: "970px" });
+      expect((table.querySelector("col") as HTMLElement).style.width).toBe("190px");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("falls back to the detail's own layout until the table has been measured", () => {
+    renderPanel([IN_AOU_ONLY], [MATCHED]);
+    fireEvent.click(screen.getByRole("button", { name: "Expand row for more detail" }));
+
+    const body = document.getElementById("variant-detail-2-122517541-C-G")!.querySelector("td > div > div")!;
+    expect(body).toHaveStyle({ gridTemplateColumns: "318px 1fr" });
+    expect(body.querySelector("colgroup")).toBeNull();
   });
 });

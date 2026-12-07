@@ -54,6 +54,8 @@ source .env.local
 
 # terminal 1
 cd api && ./gradlew bootRun
+# or if you've made changes to .env.local, run:
+source .env.local && cd api && ./gradlew bootRun
 
 # terminal 2
 cd ui && npm install && npm run dev

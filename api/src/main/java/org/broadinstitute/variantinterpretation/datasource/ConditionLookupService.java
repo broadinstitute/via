@@ -220,7 +220,7 @@ public class ConditionLookupService {
    * second scan. Nothing here depends on the order -- resolved concepts are put back in request
    * order by {@link #resolveConcepts}, and the counts are keyed by id.
    */
-  private static QueryParameterValue conceptIdsParameter(List<Long> conceptIds) {
+  static QueryParameterValue conceptIdsParameter(List<Long> conceptIds) {
     return QueryParameterValue.array(conceptIds.stream().sorted().toArray(Long[]::new), Long.class);
   }
 

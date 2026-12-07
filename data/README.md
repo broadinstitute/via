@@ -126,10 +126,11 @@ For each variant, who carries it: `vid`, and `het_ids`, `hom_ids` and `hemi_ids`
 counts: joined to the matched participants and to `ancestry_preds` it gives AC and zygosity per
 variant and ancestry group. The table name `variant_carriers` is a placeholder for the real one.
 
-It has carriers only, no reference calls, so **it says nothing about AN**. AN has to be worked
-out separately, for now as twice the matched participants with genotype data per ancestry group
-(one for males on chrX), counting a participant as having genotype data if `ancestry_preds` has
-a row for them. That ignores no-calls, so it will run a little high.
+It has carriers only, no reference calls, so **it says nothing about AN**. The API works AN out
+itself, for now as twice the matched participants with genotype data per ancestry group,
+counting a participant as having genotype data if `ancestry_preds` has a row for them. That
+ignores no-calls, so it will run a little high. Variants on chrX and chrY aren't supported yet
+(their AN depends on sex), so the API doesn't read `hemi_ids`.
 
 ```
 python3 data/synthetic/generators/generate_variant_carriers_synthetic.py
@@ -148,7 +149,7 @@ reads the VAT's variants and frequencies and rebuilds the participants and their
   ancestry group, so a search over any other condition sees a random slice of the biobank, with
   no built-in enrichment.
 - Males are hemizygous on chrX and chrY (`hemi_ids`); chrY has no female carriers. Sex comes from
-  `is_male()` in `use_cases/common.py`, until there's a mock person table.
+  `is_male()` in `use_cases/common.py`, which nothing else reads.
 
 ## Demo use cases
 

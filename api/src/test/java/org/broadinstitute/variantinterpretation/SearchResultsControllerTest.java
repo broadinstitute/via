@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,12 +16,12 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import org.broadinstitute.variantinterpretation.controller.SearchResultsController;
 import org.broadinstitute.variantinterpretation.datasource.AncestryService;
 import org.broadinstitute.variantinterpretation.datasource.ConditionLookupService;
+import org.broadinstitute.variantinterpretation.datasource.MatchedCohortService;
 import org.broadinstitute.variantinterpretation.datasource.MockPhenotypeData;
 import org.broadinstitute.variantinterpretation.datasource.PhenotypeFixtures;
 import org.broadinstitute.variantinterpretation.datasource.QueryUsageMeter;
@@ -50,8 +51,19 @@ class SearchResultsControllerTest {
   private final PhenotypeFixtures fixtures = mock(PhenotypeFixtures.class);
   private final QueryUsageMeter usage = mock(QueryUsageMeter.class);
   private final AncestryService ancestry = mock(AncestryService.class);
+  private final MatchedCohortService matchedCohort = mock(MatchedCohortService.class);
   private final SearchResultsController controller =
-      new SearchResultsController(vatLookup, conditionLookup, ancestry, fixtures, usage);
+      new SearchResultsController(vatLookup, conditionLookup, ancestry, matchedCohort, fixtures, usage);
+
+  /** The matched-cohort service, scripted to give every variant stats over a cohort of this many alleles. */
+  private void matchedStatsFor(int alleles) {
+    when(matchedCohort.filteredVariants(anyList(), anyList()))
+        .thenAnswer(
+            invocation ->
+                invocation.<List<CohortVariant>>getArgument(0).stream()
+                    .map(v -> new FilteredVariant().variant(v.getVariant()).hasStats(true).cohortAn(alleles).cohortAc(1))
+                    .toList());
+  }
 
   private static BreakdownSegment segment(String label, int count) {
     return new BreakdownSegment().label(label).count(count).percent(BigDecimal.ZERO).color("#000000");
@@ -151,12 +163,13 @@ class SearchResultsControllerTest {
     verify(ancestry, never()).breakdown(anyList());
   }
 
-  /** Matched participants with no demo fixture: real ancestry, a generated age split at that count, stats for every variant. */
+  /** Matched participants with no demo fixture: real ancestry and variant stats, a generated age split at that count. */
   @Test
   void fillsThePhenotypeHalfFromGeneratedDataScaledToTheMatchedCount() {
     when(conditionLookup.search(List.of(HCM, TETRALOGY)))
         .thenReturn(resolved(260, concept(HCM, "Hypertrophic cardiomyopathy", 214), concept(TETRALOGY, "Tetralogy of Fallot", 49)));
     when(ancestry.breakdown(List.of(HCM, TETRALOGY))).thenReturn(List.of(segment("EUR", 200), segment("Unknown", 60)));
+    matchedStatsFor(520);
 
     SearchResultsResponse response = search(List.of("1-1-A-G", "2-2-C-T"), List.of(HCM, TETRALOGY));
 
@@ -168,12 +181,13 @@ class SearchResultsControllerTest {
     assertThat(response.getFilteredVariants())
         .extracting(FilteredVariant::getVariant, FilteredVariant::getHasStats)
         .containsExactly(tuple("1-1-A-G", true), tuple("2-2-C-T", true));
+    verify(matchedCohort).filteredVariants(anyList(), eq(List.of(HCM, TETRALOGY)));
     assertThat(response.getFilteredVariants()).allSatisfy(v -> assertThat(v.getCohortAn().orElseThrow()).isEqualTo(520));
   }
 
   /**
-   * A demo use case's condition on its own gets its curated age breakdown and per-variant counts
-   * instead.
+   * A demo use case's condition on its own gets its curated age breakdown instead. Ancestry and
+   * the variants' counts aren't curated any more: they're queried, for the use case as for any search.
    */
   @Test
   void prefersADemoFixtureWhenOneAppliesToTheSearch() {
@@ -182,11 +196,11 @@ class SearchResultsControllerTest {
         new PhenotypeFixtures.UseCase(
             HCM,
             10,
-            List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)),
-            Map.of("1-1-A-G", new MockPhenotypeData.CuratedCounts(4, 1, 1)));
+            List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)));
     when(fixtures.forConditions(List.of(HCM), 10)).thenReturn(Optional.of(useCase));
     when(ancestry.breakdown(List.of(HCM))).thenReturn(List.of(segment("EUR", 6), segment("AFR", 4)));
     when(vatLookup.lookup(anyList())).thenReturn(List.of(annotated("1-1-A-G"), annotated("2-2-C-T")));
+    matchedStatsFor(20);
 
     SearchResultsResponse response = controller.searchResults(List.of("1-1-A-G", "2-2-C-T"), List.of(HCM)).getBody();
 
@@ -194,12 +208,7 @@ class SearchResultsControllerTest {
         .extracting(BreakdownSegment::getLabel, BreakdownSegment::getCount)
         .containsExactly(tuple("EUR", 6), tuple("AFR", 4));
     assertThat(response.getAgeBreakdown()).extracting(BreakdownSegment::getLabel).containsExactly("18–29", "70+");
-    FilteredVariant curated = response.getFilteredVariants().get(0);
-    assertThat(curated.getCohortAc().orElseThrow()).isEqualTo(4);
-    assertThat(curated.getHomozygotes().orElseThrow()).isEqualTo(1);
-    assertThat(curated.getClinvarPlpInTrans().orElseThrow()).isEqualTo(1);
-    // The other variant isn't in the use case, so it gets generated stats for the same cohort.
-    assertThat(response.getFilteredVariants().get(1).getCohortAn().orElseThrow()).isEqualTo(20);
+    assertThat(response.getFilteredVariants()).hasSize(2);
   }
 
   /** The request is bracketed in the meter with the normalized variants, and named by its resolved conditions. */

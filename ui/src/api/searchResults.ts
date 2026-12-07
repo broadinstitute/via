@@ -1,6 +1,7 @@
 import { apiFetch } from "./client";
 import type { ConditionSearch } from "./conditions";
 import type {
+  AncestryAlleleStats,
   BreakdownSegment,
   ClinVarSignificance,
   CohortVariantRow,
@@ -9,6 +10,7 @@ import type {
   PopulationFrequency,
   SearchSummary,
   SubpopCode,
+  UnsupportedReason,
 } from "../types/results";
 
 interface RawCohortVariant {
@@ -49,7 +51,7 @@ interface RawFilteredVariant {
   gene: string | null;
   consequence: string | null;
   hasStats: boolean;
-  unsupportedReason: "CHR_Y" | null;
+  unsupportedReason: UnsupportedReason | null;
   cohortAc: number | null;
   cohortAn: number | null;
   cohortAf: number | null;
@@ -57,6 +59,7 @@ interface RawFilteredVariant {
   heterozygotes: number | null;
   clinvarPlpInTrans: number | null;
   afRatio: number | null;
+  ancestryStats: AncestryAlleleStats[];
 }
 
 interface RawSearchResultsResponse {
@@ -64,9 +67,9 @@ interface RawSearchResultsResponse {
   // Null when no concept ids were given. Unlike the phenotype fields below, this is backed by
   // real queries.
   conditionSearch: ConditionSearch | null;
-  // Mock data: there's no participant-level source behind them yet. They're scaled to the picked
-  // conditions' real participant count (the breakdowns sum to it), and empty when it's zero or no
-  // condition was found.
+  // Both are empty when no condition was found or it matched nobody. The ancestry breakdown is real
+  // and sums to the participant count, with an "Unknown" group for matched participants who have
+  // no genotype data; the age breakdown is still mock data, scaled to that count.
   ancestryBreakdown: BreakdownSegment[];
   ageBreakdown: BreakdownSegment[];
   cohortVariants: RawCohortVariant[];
@@ -140,8 +143,9 @@ function toFilteredVariantRow(raw: RawFilteredVariant): FilteredVariantRow {
     cohortAf: raw.cohortAf!,
     homozygotes: raw.homozygotes!,
     heterozygotes: raw.heterozygotes!,
-    clinvarPlpInTrans: raw.clinvarPlpInTrans!,
+    clinvarPlpInTrans: raw.clinvarPlpInTrans,
     afRatio: raw.afRatio!,
+    ancestryStats: raw.ancestryStats,
     unsupportedReason: null,
   };
 }

@@ -56,6 +56,7 @@ const MATCHED: FilteredVariantRow = {
   homozygotes: 0,
   heterozygotes: 6,
   clinvarPlpInTrans: 1,
+  ancestryStats: [],
   afRatio: 25,
   unsupportedReason: null,
 };

@@ -10,7 +10,12 @@ import {
 import colors, { alpha, sourceTints } from "../../libs/colors";
 import { useHoveredKey } from "../../libs/hooks";
 import * as Style from "../../libs/style";
-import type { ClinVarSignificance, CohortVariantRow, FilteredVariantRow } from "../../types/results";
+import type {
+  ClinVarSignificance,
+  CohortVariantRow,
+  FilteredVariantRow,
+  UnsupportedReason,
+} from "../../types/results";
 import { mergeVariantRows, type MergedVariantRow } from "../../utils/comparison";
 import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
 import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
@@ -25,11 +30,11 @@ import ClinvarBadge from "../elements/ClinvarBadge";
 import PlofBadge from "../elements/PlofBadge";
 import NotAvailable from "../elements/NotAvailable";
 import SubpopBadge from "../elements/SubpopBadge";
-import ChrYUnsupported from "./ChrYUnsupported";
+import SexChromosomeUnsupported from "./SexChromosomeUnsupported";
 import ClinvarExpanderDetail from "./ClinvarExpanderDetail";
 import PhenotypeFilterPrompt from "./PhenotypeFilterPrompt";
 import { useTooltip } from "../common/useTooltip";
-import PopulationFrequencyTable from "./PopulationFrequencyTable";
+import PopulationFrequencyTable, { type PopulationColumnWidths } from "./PopulationFrequencyTable";
 import ResultsPanel from "./ResultsPanel";
 
 /**
@@ -404,6 +409,19 @@ const GNOMAD_COLUMN_IDS = ["gnomadSubpop", "gnomadFreq"] as const;
 const ANNOTATION_COLUMN_IDS = ["spliceAi", "plof"] as const;
 // The AF ratio isn't a column: Review states it with the interval behind it, which a bare ratio
 // in a cell can't.
+// Where an expanded row's panel starts, in from the table's left edge: the detail cell's left
+// padding and the panel's own border.
+// The least width each source's band of columns takes, so the expanded row's AF and AC / AN columns,
+// which share it, have room for a small frequency like "<0.0001" with its MAX marker beside
+// six-digit counts. A MAX (tie) marker is wider and can still crowd a band this narrow; ties are rare.
+const BAND_MIN_WIDTH: Record<string, number> = { allParticipants: 270, matchedScope: 270, gnomad: 270 };
+const DETAIL_INSET = 14;
+// Of the width the pinned columns give an expanded row's panel, the population labels' share, and the
+// narrowest either side is allowed to get. ClinVar takes the rest.
+const DETAIL_LABEL_WIDTH = 190;
+const DETAIL_LABEL_MIN_WIDTH = 150;
+const DETAIL_CLINVAR_MIN_WIDTH = 220;
+
 const MATCHED_COLUMN_IDS = ["matchedFreq", "homozygotes", "heterozygotes", "clinvarPlpInTrans"] as const;
 
 const TINT_COLUMN_IDS: Record<Tint, Set<string>> = {
@@ -505,10 +523,10 @@ const GNOMAD_MISSING_GROUP: MissingGroup = { columnIds: TINT_COLUMN_IDS.gnomad, 
 /** No matched-participant statistics for a variant All of Us does have. */
 const MATCHED_MISSING_GROUP: MissingGroup = { columnIds: TINT_COLUMN_IDS.matched, message: "No matched statistics" };
 
-/** chrY has no phenotype-matched statistics, so the matched columns say why instead of showing any. */
-const CHRY_MATCHED_MISSING_GROUP: MissingGroup = {
-  columnIds: TINT_COLUMN_IDS.matched,
-  message: <ChrYUnsupported centered />,
+/** chrX and chrY have no phenotype-matched statistics, so the matched columns say why instead of showing any. */
+const UNSUPPORTED_MATCHED_MISSING_GROUP: Record<UnsupportedReason, MissingGroup> = {
+  CHR_X: { columnIds: TINT_COLUMN_IDS.matched, message: <SexChromosomeUnsupported reason="CHR_X" centered /> },
+  CHR_Y: { columnIds: TINT_COLUMN_IDS.matched, message: <SexChromosomeUnsupported reason="CHR_Y" centered /> },
 };
 
 // Everything after the Variant column. A variant that isn't in All of Us has no VAT row, so it
@@ -648,7 +666,7 @@ function rowToTsvValues(row: MergedVariantRow): string[] {
         stats.cohortAf.toFixed(4),
         String(stats.homozygotes),
         String(stats.heterozygotes),
-        String(stats.clinvarPlpInTrans),
+        stats.clinvarPlpInTrans !== null ? String(stats.clinvarPlpInTrans) : na,
         `${stats.afRatio.toFixed(1)}x`,
       ]
     : Array(7).fill(na);
@@ -996,6 +1014,8 @@ export default function VariantsPanel({
   const [pinnedOffsets, setPinnedOffsets] = useState<Record<string, number>>({});
   /** The pinned columns' total width: where the scrolling columns begin. */
   const [pinnedWidth, setPinnedWidth] = useState(0);
+  /** The widths of the All of Us, matched and gnomAD bands, for lining the expanded rows up with them. */
+  const [bandWidths, setBandWidths] = useState<Record<"aou" | "matched" | "gnomad", number>>({ aou: 0, matched: 0, gnomad: 0 });
   /** Whether the table is wider than its panel, so the pinned columns have something to pin against. */
   const [scrollable, setScrollable] = useState(false);
   useLayoutEffect(() => {
@@ -1012,6 +1032,12 @@ export default function VariantsPanel({
         PINNED_COLUMN_IDS.every((id) => current[id] === offsets[id]) ? current : offsets,
       );
       setPinnedWidth(left);
+      const bandWidth = (id: string) =>
+        tableRef.current?.querySelector<HTMLElement>(`th[data-column-id="${id}"]`)?.getBoundingClientRect().width ?? 0;
+      const bands = { aou: bandWidth("allParticipants"), matched: bandWidth("matchedScope"), gnomad: bandWidth("gnomad") };
+      setBandWidths((current) =>
+        current.aou === bands.aou && current.matched === bands.matched && current.gnomad === bands.gnomad ? current : bands,
+      );
       const scroller = scrollerRef.current;
       setScrollable(scroller !== null && scroller.scrollWidth > scroller.clientWidth);
     };
@@ -1019,6 +1045,26 @@ export default function VariantsPanel({
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, [rows, hasPhenotypeFilter, sorting]);
+
+  // An expanded row's ClinVar panel and population table, sized so the table's All of Us, matched
+  // and gnomAD groups sit under the same bands in the table above. ClinVar gives up whatever the
+  // population labels need out of the pinned columns' width. Null until the table has been
+  // measured, when the detail lays itself out.
+  const detailAlignment = (() => {
+    const bandsMeasured = bandWidths.aou > 0 && bandWidths.gnomad > 0 && (!hasPhenotypeFilter || bandWidths.matched > 0);
+    if (pinnedWidth <= 0 || !bandsMeasured) return null;
+    const beforeBands = Math.max(0, pinnedWidth - DETAIL_INSET);
+    const clinvar = Math.max(DETAIL_CLINVAR_MIN_WIDTH, beforeBands - DETAIL_LABEL_WIDTH);
+    const label = Math.max(DETAIL_LABEL_MIN_WIDTH, beforeBands - clinvar);
+    const widths: PopulationColumnWidths = {
+      label,
+      aou: bandWidths.aou,
+      matched: hasPhenotypeFilter ? bandWidths.matched : 0,
+      gnomad: bandWidths.gnomad,
+    };
+    const populations = label + widths.aou + widths.matched + widths.gnomad;
+    return { clinvar, populations, widths };
+  })();
 
   const pinnedIds = new Set<string>(PINNED_COLUMN_IDS);
   /** Sticky positioning for a pinned column's cell, or nothing for the rest. */
@@ -1114,6 +1160,7 @@ export default function VariantsPanel({
                             ...styles.headerCell,
                             ...(isGroupRow ? styles.groupHeaderCell : undefined),
                             top: depth * GROUP_HEADER_HEIGHT,
+                            minWidth: BAND_MIN_WIDTH[header.column.id],
                             ...gutterStyle(header.column.id),
                             background: cellBackground(tint, false) ?? styles.headerCell.background,
                             ...(isSourceHeader ? { ...styles.sourceHeaderCell, background: sourceTints[tint].header } : undefined),
@@ -1171,14 +1218,16 @@ export default function VariantsPanel({
                   : [
                       cohort.aouSubpopulation === null ? AOU_MISSING_GROUP : null,
                       cohort.gnomadSubpopulation === null ? GNOMAD_MISSING_GROUP : null,
-                      row.original.matchedUnsupported
-                        ? CHRY_MATCHED_MISSING_GROUP
+                      row.original.unsupportedReason
+                        ? UNSUPPORTED_MATCHED_MISSING_GROUP[row.original.unsupportedReason]
                         : hasPhenotypeFilter && !row.original.matched
                           ? MATCHED_MISSING_GROUP
                           : null,
                     ].filter((group) => group !== null);
-                const hovered = hoveredRow === row.id;
                 const expanded = expandedVariants.has(row.original.variant);
+                // An expanded row keeps the hover highlight while it's open, setting it apart as the
+                // parent of the detail beneath it.
+                const hovered = hoveredRow === row.id || expanded;
                 const visibleCells = row.getVisibleCells();
                 return (
                   <Fragment key={row.id}>
@@ -1291,12 +1340,27 @@ export default function VariantsPanel({
                         >
                           <div style={styles.detailPanel}>
                           {cohort.annotated ? (
-                            <div style={styles.detailBody}>
+                            <div
+                              style={{
+                                ...styles.detailBody,
+                                ...(detailAlignment
+                                  ? { gridTemplateColumns: `${detailAlignment.clinvar}px ${detailAlignment.populations}px 1fr` }
+                                  : undefined),
+                              }}
+                            >
                               <div style={styles.detailClinvar}>
                                 <ClinvarExpanderDetail variant={cohort} />
                               </div>
                               <div style={styles.detailPopulations}>
-                                <PopulationFrequencyTable variant={cohort} />
+                                <PopulationFrequencyTable
+                                  columnWidths={detailAlignment?.widths}
+                                  variant={cohort}
+                                  matched={
+                                    hasPhenotypeFilter
+                                      ? { stats: row.original.matched, unsupportedReason: row.original.unsupportedReason }
+                                      : undefined
+                                  }
+                                />
                               </div>
                             </div>
                           ) : (

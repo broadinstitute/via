@@ -15,12 +15,11 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
- * Curated phenotype-matched data for the demo use cases, which MockPhenotypeData serves in place
- * of its made-up numbers when a search's condition is one of them.
+ * Curated age breakdowns for the demo use cases, which MockPhenotypeData serves in place of its
+ * made-up numbers when a search's condition is one of them.
  *
- * <p>Still synthetic -- there's no genotype-level data to compute the real thing from -- but
- * written per use case so the phenotype-matched panels tell the same story as the variants picked
- * for it. Generated, with the rest of the use case data, by
+ * <p>Still synthetic -- there's no participant-level age data to compute the real thing from --
+ * but written per use case so the age panel tells the same story as the rest of it. Generated, with the rest of the use case data, by
  * data/synthetic/generators/generate_use_case_fixtures.py; see data/README.md.
  */
 @Component
@@ -33,12 +32,8 @@ public class PhenotypeFixtures {
   /** One group of the age breakdown. */
   public record Group(String label, int count) {}
 
-  /** A use case's condition: who matched it, and each curated variant's counts among them. */
-  public record UseCase(
-      long conceptId,
-      int participants,
-      List<Group> age,
-      Map<String, MockPhenotypeData.CuratedCounts> variants) {}
+  /** A use case's condition: who matched it, and how old they are. */
+  public record UseCase(long conceptId, int participants, List<Group> age) {}
 
   private final Map<Long, UseCase> byConcept;
 

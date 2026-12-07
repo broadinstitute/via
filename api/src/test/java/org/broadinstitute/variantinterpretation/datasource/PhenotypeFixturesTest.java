@@ -4,12 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.broadinstitute.variantinterpretation.model.BreakdownSegment;
-import org.broadinstitute.variantinterpretation.model.CohortVariant;
-import org.broadinstitute.variantinterpretation.model.FilteredVariant;
 import org.junit.jupiter.api.Test;
 
 class PhenotypeFixturesTest {
@@ -18,8 +15,7 @@ class PhenotypeFixturesTest {
       new PhenotypeFixtures.UseCase(
           9000040L,
           10,
-          List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)),
-          Map.of("1-100-A-G", new MockPhenotypeData.CuratedCounts(4, 1, 1)));
+          List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)));
 
   /** The generated fixture that ships in the jar parses, and every use case in it adds up. */
   @Test
@@ -31,7 +27,6 @@ class PhenotypeFixturesTest {
     }
     PhenotypeFixtures.UseCase fh = fixtures.forCondition(9000050L, 391).orElseThrow();
     assertThat(fh.age().stream().mapToInt(PhenotypeFixtures.Group::count).sum()).isEqualTo(391);
-    assertThat(fh.variants()).containsKey("19-11116928-G-A");
   }
 
   @Test
@@ -69,25 +64,6 @@ class PhenotypeFixturesTest {
   void curatedBreakdowns_mustSumToTheParticipantCount() {
     assertThatThrownBy(() -> MockPhenotypeData.ageBreakdown(USE_CASE.age(), 11))
         .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  /** Curated counts replace the random ones; AN, AF, the het split and the ratio are derived as usual. */
-  @Test
-  void curatedCounts_replaceTheRandomStats() {
-    CohortVariant variant =
-        new CohortVariant().variant("1-100-A-G").annotated(true).gene("MYH7").aouAllAf(new BigDecimal("0.001"));
-
-    FilteredVariant filtered =
-        MockPhenotypeData.filteredVariants(List.of(variant), 10, USE_CASE.variants()).get(0);
-
-    assertThat(filtered.getHasStats()).isTrue();
-    assertThat(filtered.getCohortAc().orElseThrow()).isEqualTo(4);
-    assertThat(filtered.getCohortAn().orElseThrow()).isEqualTo(20);
-    assertThat(filtered.getCohortAf().orElseThrow()).isEqualTo(new BigDecimal("0.200000"));
-    assertThat(filtered.getHomozygotes().orElseThrow()).isEqualTo(1);
-    assertThat(filtered.getHeterozygotes().orElseThrow()).isEqualTo(2);
-    assertThat(filtered.getClinvarPlpInTrans().orElseThrow()).isEqualTo(1);
-    assertThat(filtered.getAfRatio().orElseThrow()).isEqualTo(new BigDecimal("200.00"));
   }
 
   private static int participantsFor(long conceptId) {

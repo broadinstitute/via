@@ -1,11 +1,11 @@
 package org.broadinstitute.variantinterpretation.controller;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.broadinstitute.variantinterpretation.datasource.AncestryService;
 import org.broadinstitute.variantinterpretation.datasource.ConditionLookupService;
+import org.broadinstitute.variantinterpretation.datasource.MatchedCohortService;
 import org.broadinstitute.variantinterpretation.datasource.MockPhenotypeData;
 import org.broadinstitute.variantinterpretation.datasource.PhenotypeFixtures;
 import org.broadinstitute.variantinterpretation.datasource.QueryUsageMeter;
@@ -28,6 +28,7 @@ public class SearchResultsController implements SearchApi {
   private final VatLookupService vatLookup;
   private final ConditionLookupService conditionLookup;
   private final AncestryService ancestry;
+  private final MatchedCohortService matchedCohort;
   private final PhenotypeFixtures phenotypeFixtures;
   private final QueryUsageMeter usage;
 
@@ -35,24 +36,24 @@ public class SearchResultsController implements SearchApi {
       VatLookupService vatLookup,
       ConditionLookupService conditionLookup,
       AncestryService ancestry,
+      MatchedCohortService matchedCohort,
       PhenotypeFixtures phenotypeFixtures,
       QueryUsageMeter usage) {
     this.vatLookup = vatLookup;
     this.conditionLookup = conditionLookup;
     this.ancestry = ancestry;
+    this.matchedCohort = matchedCohort;
     this.phenotypeFixtures = phenotypeFixtures;
     this.usage = usage;
   }
 
-  // cohortVariants, conditionSearch and ancestryBreakdown are the parts of this response backed by
-  // real queries: cohortVariants against the VAT, conditionSearch against cb_criteria /
-  // concept_ancestor / condition_occurrence, and ancestryBreakdown by joining those same matched
-  // participants to ancestry_preds. The VAT holds only variant-level annotation -- no phenotype,
-  // participant or age data -- so the age breakdown and filteredVariants are still served from
-  // MockPhenotypeData until a genotype-level data source exists. They're scaled to the picked
-  // conditions' real participant count -- participants with any of them -- standing in for data
-  // about those participants, and left empty when they matched nobody. A demo use case's
-  // condition, picked on its own, gets its own curated age breakdown and per-variant counts
+  // Everything here is backed by real queries but the age breakdown: cohortVariants against the
+  // VAT, conditionSearch against cb_criteria / concept_ancestor / condition_occurrence, and
+  // ancestryBreakdown and filteredVariants by joining those same matched participants to
+  // ancestry_preds and the variant carriers table. The VAT holds only variant-level annotation, so
+  // there's still no participant-level source for age: ageBreakdown is made up (MockPhenotypeData),
+  // scaled to the picked conditions' real participant count and left empty when they matched
+  // nobody. A demo use case's condition, picked on its own, gets its own curated age counts
   // instead (PhenotypeFixtures).
   @Override
   public ResponseEntity<SearchResultsResponse> searchResults(
@@ -86,15 +87,13 @@ public class SearchResultsController implements SearchApi {
 
     List<Long> matchedIds = conditionSearch.getConcepts().stream().map(MatchedConcept::getConceptId).toList();
     Optional<PhenotypeFixtures.UseCase> useCase = phenotypeFixtures.forConditions(matchedIds, participants);
-    Map<String, MockPhenotypeData.CuratedCounts> curated =
-        useCase.map(PhenotypeFixtures.UseCase::variants).orElse(Map.of());
     return response
         .ancestryBreakdown(ancestry.breakdown(matchedIds))
         .ageBreakdown(
             useCase
                 .map(u -> MockPhenotypeData.ageBreakdown(u.age(), participants))
                 .orElseGet(() -> MockPhenotypeData.ageBreakdown(participants)))
-        .filteredVariants(MockPhenotypeData.filteredVariants(cohortVariants, participants, curated));
+        .filteredVariants(matchedCohort.filteredVariants(cohortVariants, matchedIds));
   }
 
   // Trims, drops blanks, dedupes (keeping the first occurrence's position), and caps num

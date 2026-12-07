@@ -386,9 +386,10 @@ components:
         conditionSearch:
           nullable: true
           description: >-
-            Null when no conditionConceptIds were given. Unlike ageBreakdown
-            and filteredVariants, this is backed by real queries against
-            cb_criteria, concept_ancestor and condition_occurrence.
+            Null when no conditionConceptIds were given. Like
+            ancestryBreakdown and filteredVariants, this is backed by real
+            queries (against cb_criteria, concept_ancestor and
+            condition_occurrence); only ageBreakdown is still made up.
           allOf:
             - $ref: "#/components/schemas/ConditionSearch"
         ancestryBreakdown:
@@ -413,10 +414,10 @@ components:
             $ref: "#/components/schemas/CohortVariant"
         filteredVariants:
           description: >-
-            Mock data (see ageBreakdown), one entry per cohortVariants
-            entry and in the same order, generated for a cohort of
-            conditionSearch.participantCount participants. Empty when
-            ageBreakdown is.
+            Real data: one entry per cohortVariants entry and in the same
+            order, counted among the participants matching conditionSearch who
+            have genotype data (see ancestryBreakdown, whose Unknown group is
+            the matched participants without any). Empty when ageBreakdown is.
           type: array
           items:
             $ref: "#/components/schemas/FilteredVariant"
@@ -797,12 +798,12 @@ components:
         unsupportedReason:
           type: string
           nullable: true
-          enum: [CHR_Y]
+          enum: [CHR_X, CHR_Y]
           description: >-
             Set when phenotype-matched cohorts can't be computed for this variant
-            at all, as opposed to its stats merely being unavailable. CHR_Y:
-            chromosome Y variants aren't supported. hasStats is false whenever
-            this is set.
+            at all, as opposed to its stats merely being unavailable. CHR_X and
+            CHR_Y: variants on those chromosomes aren't supported, because their
+            allele numbers depend on sex. hasStats is false whenever this is set.
         cohortAc:
           type: integer
           nullable: true
@@ -821,9 +822,51 @@ components:
         clinvarPlpInTrans:
           type: integer
           nullable: true
+          description: >-
+            Not computed yet, so always null: it needs genotypes at other
+            variants in the same gene.
         afRatio:
           type: number
           nullable: true
+        ancestryStats:
+          description: >-
+            The same counts per ancestry group, over the matched participants
+            who have genotype data. One entry for every group that has any,
+            including ones with no carriers; cohortAc, cohortAn and the
+            zygosity counts above are these summed. Empty unless hasStats.
+          type: array
+          items:
+            $ref: "#/components/schemas/AncestryAlleleStats"
+    AncestryAlleleStats:
+      type: object
+      required:
+        - ancestry
+        - ac
+        - an
+        - af
+        - homozygotes
+        - heterozygotes
+      properties:
+        ancestry:
+          type: string
+          description: >-
+            An ancestry group (EUR, AFR, AMR, OTH, EAS, SAS, MID), or Unknown
+            for participants whose prediction is blank.
+          example: "AFR"
+        ac:
+          type: integer
+        an:
+          type: integer
+          description: >-
+            Alleles among this group's matched participants with genotype
+            data, two each. Assumes everyone is called at every site, so it
+            can run a little high.
+        af:
+          type: number
+        homozygotes:
+          type: integer
+        heterozygotes:
+          type: integer
     PopulationFrequency:
       type: object
       required:

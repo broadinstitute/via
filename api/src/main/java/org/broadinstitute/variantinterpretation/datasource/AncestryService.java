@@ -5,8 +5,8 @@ import static org.broadinstitute.variantinterpretation.datasource.ConditionLooku
 
 import com.google.cloud.bigquery.FieldValueList;
 import com.google.cloud.bigquery.QueryJobConfiguration;
-import com.google.cloud.bigquery.QueryParameterValue;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,18 +58,38 @@ public class AncestryService {
    */
   private static final String ANCESTRY_COUNTS_SQL =
       """
-      WITH matched AS (
-          SELECT DISTINCT co.person_id
-          FROM %s co
-          JOIN %s ca ON ca.descendant_concept_id = co.condition_concept_id
-          WHERE ca.ancestor_concept_id IN UNNEST(@conceptIds)
-      )
+      WITH %s
       SELECT UPPER(TRIM(a.ancestry_pred_other)) AS ancestry,
              COUNT(DISTINCT m.person_id) AS participants
       FROM matched m
       LEFT JOIN %s a ON a.research_id = m.person_id
       GROUP BY ancestry
       """;
+
+  /**
+   * A CTE named {@code matched}: the participants with any of {@code @conceptIds} or a descendant,
+   * each once. Shared with the matched-cohort allele counts, so everything about a search's
+   * cohort is computed over the same people.
+   */
+  static String matchedCte(BigQueryProperties properties) {
+    return """
+        matched AS (
+            SELECT DISTINCT co.person_id
+            FROM %s co
+            JOIN %s ca ON ca.descendant_concept_id = co.condition_concept_id
+            WHERE ca.ancestor_concept_id IN UNNEST(@conceptIds)
+        )"""
+        .formatted(
+            properties.cdrTableRef(CONDITION_OCCURRENCE), properties.cdrTableRef(CONCEPT_ANCESTOR));
+  }
+
+  /** Where a group sorts: the usual groups in their usual order, others by name, Unknown last. */
+  static Comparator<String> groupOrder() {
+    List<String> usual = List.copyOf(COLORS.keySet());
+    return Comparator.<String>comparingInt(
+            label -> label.equals(UNKNOWN) ? Integer.MAX_VALUE : usual.contains(label) ? usual.indexOf(label) : usual.size())
+        .thenComparing(Comparator.naturalOrder());
+  }
 
   private final BigQueryService bigQuery;
   private final BigQueryProperties properties;
@@ -94,13 +114,8 @@ public class AncestryService {
     }
     var query =
         QueryJobConfiguration.newBuilder(
-                ANCESTRY_COUNTS_SQL.formatted(
-                    properties.cdrTableRef(CONDITION_OCCURRENCE),
-                    properties.cdrTableRef(CONCEPT_ANCESTOR),
-                    properties.cdrTableRef(ANCESTRY_PREDS)))
-            // Sorted, so the same set in another order is a result-cache hit.
-            .addNamedParameter(
-                "conceptIds", QueryParameterValue.array(conceptIds.stream().sorted().toArray(Long[]::new), Long.class));
+                ANCESTRY_COUNTS_SQL.formatted(matchedCte(properties), properties.cdrTableRef(ANCESTRY_PREDS)))
+            .addNamedParameter("conceptIds", ConditionLookupService.conceptIdsParameter(conceptIds));
     Map<String, Integer> counts = new LinkedHashMap<>();
     for (FieldValueList row : bigQuery.query(query, "Ancestry breakdown")) {
       String label = row.get("ancestry").isNull() ? "" : row.get("ancestry").getStringValue();

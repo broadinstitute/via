@@ -61,6 +61,20 @@ export interface UnannotatedCohortVariant extends CohortVariantBase {
 
 export type CohortVariantRow = AnnotatedCohortVariant | UnannotatedCohortVariant;
 
+/** Why phenotype-matched cohorts can't be computed for a variant at all: its chromosome. */
+export type UnsupportedReason = "CHR_X" | "CHR_Y";
+
+/** One ancestry group's allele counts among the matched participants who have genotype data. */
+export interface AncestryAlleleStats {
+  /** EUR, AFR, ...; or "Unknown" for participants whose prediction is blank. */
+  ancestry: string;
+  ac: number;
+  an: number;
+  af: number;
+  homozygotes: number;
+  heterozygotes: number;
+}
+
 interface FilteredVariantBase {
   variant: string;
   /** null = nothing is known about this variant; it is in no annotation source. */
@@ -71,7 +85,7 @@ interface FilteredVariantBase {
    * Set when phenotype-matched cohorts can't be computed for this variant at all, rather than its
    * stats merely being unavailable. Only ever on a row without stats.
    */
-  unsupportedReason: "CHR_Y" | null;
+  unsupportedReason: UnsupportedReason | null;
 }
 
 export interface FilteredVariantWithStats extends FilteredVariantBase {
@@ -81,8 +95,11 @@ export interface FilteredVariantWithStats extends FilteredVariantBase {
   cohortAf: number;
   homozygotes: number;
   heterozygotes: number;
-  clinvarPlpInTrans: number;
+  /** null = not computed: it needs genotypes at other variants in the same gene. */
+  clinvarPlpInTrans: number | null;
   afRatio: number;
+  /** The same counts per ancestry group; the totals above are these summed. */
+  ancestryStats: AncestryAlleleStats[];
 }
 
 export interface FilteredVariantWithoutStats extends FilteredVariantBase {

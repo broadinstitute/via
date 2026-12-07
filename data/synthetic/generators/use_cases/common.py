@@ -34,8 +34,7 @@ ANCESTRY_WEIGHTS = {"EUR": 469, "AFR": 192, "AMR": 174, "OTH": 87, "EAS": 32, "S
 def is_male(person_id: int) -> bool:
     """
     A participant's sex, as far as the mock carriers table needs it: who is hemizygous on chrX and
-    chrY. Stands in for the CDR person table's sex at birth until a mock one exists. Deterministic,
-    and about half and half.
+    chrY. Deterministic, and about half and half.
     """
     return zlib.crc32(f"sex:{person_id}".encode()) % 2 == 0
 
@@ -88,12 +87,12 @@ class ClinVar:
 @dataclass(frozen=True)
 class Matched:
     """
-    The variant among the use case's phenotype-matched participants. AN is always twice the
-    participant count (everyone called, two alleles each), so only the counts are given.
+    The variant among the use case's phenotype-matched participants: who carries it, written as
+    counts and turned into specific participants by generate_variant_carriers_synthetic.py. AN is
+    left to whatever reads the carriers table (everyone with genotype data, two alleles each).
     """
     carriers_ac: int             # alternate alleles among the matched participants (can be 0)
     homozygotes: int = 0
-    plp_in_trans: int = 0        # carriers with a ClinVar P/LP variant in trans
 
 
 @dataclass(frozen=True)
@@ -186,7 +185,6 @@ def validate(case: UseCase) -> None:
             # 0 is allowed: in All of Us, but carried by none of the matched participants.
             check(0 <= m.carriers_ac <= 2 * n, f"{v.vid}: matched AC outside 0..{2 * n}")
             check(2 * m.homozygotes <= m.carriers_ac, f"{v.vid}: more homozygotes than its AC allows")
-            check(m.plp_in_trans <= m.carriers_ac - 2 * m.homozygotes, f"{v.vid}: P/LP-in-trans exceeds heterozygotes")
 
 
 def _rng(vid: str, salt: str) -> random.Random:
@@ -316,11 +314,6 @@ def phenotype_fixture(case: UseCase) -> dict:
         "conceptId": case.condition.concept_id,
         "participants": case.condition.participants,
         "age": [{"label": k, "count": case.age[k]} for k in AGE_LABELS if case.age.get(k)],
-        "variants": {
-            v.vid: {"cohortAc": v.matched.carriers_ac, "homozygotes": v.matched.homozygotes,
-                    "plpInTrans": v.matched.plp_in_trans}
-            for v in case.variants if v.matched
-        },
     }
 
 

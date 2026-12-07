@@ -12,6 +12,7 @@ import type {
   FilteredVariantWithStats,
   GnomadSubpopCode,
   SubpopCode,
+  UnsupportedReason,
 } from "../types/results";
 import { computeEnrichment, type Enrichment } from "./statistics";
 import { AOU_SUBPOP_CODES } from "./subpopulations";
@@ -26,8 +27,10 @@ export interface MergedVariantRow {
   cohort: CohortVariantRow;
   /** Null when the search had no phenotype, or the matched participants have no statistics for it. */
   matched: FilteredVariantWithStats | null;
-  /** True when the API says phenotype-matched cohorts can't exist for this variant (e.g. chrY). */
+  /** True when the API says phenotype-matched cohorts can't exist for this variant (chrX, chrY). */
   matchedUnsupported: boolean;
+  /** Why, when matchedUnsupported. */
+  unsupportedReason: UnsupportedReason | null;
 }
 
 /** Joins the cohort-wide and matched rows by variant, keeping the candidate list's order. */
@@ -43,6 +46,7 @@ export function mergeVariantRows(
       cohort,
       matched: filtered?.hasStats ? filtered : null,
       matchedUnsupported: !!filtered?.unsupportedReason,
+      unsupportedReason: filtered?.unsupportedReason ?? null,
     };
   });
 }
@@ -54,6 +58,7 @@ export interface ComparisonRow {
   matched: FilteredVariantWithStats | null;
   /** As MergedVariantRow: nothing is compared, whatever else the row holds. */
   matchedUnsupported: boolean;
+  unsupportedReason: UnsupportedReason | null;
   /** Null when either side lacks counts. */
   enrichment: Enrichment | null;
 }
@@ -64,7 +69,7 @@ export function buildComparisonRows(
   filteredVariants: FilteredVariantRow[],
   ancestryBreakdown: BreakdownSegment[] = [],
 ): ComparisonRow[] {
-  return mergeVariantRows(cohortVariants, filteredVariants).map(({ variant, cohort: row, matched, matchedUnsupported }) => {
+  return mergeVariantRows(cohortVariants, filteredVariants).map(({ variant, cohort: row, matched, matchedUnsupported, unsupportedReason }) => {
     const cohort = row.annotated ? row : null;
     const enrichment =
       cohort && matched && cohort.aouAllAc !== null && cohort.aouAllAn !== null
@@ -72,7 +77,7 @@ export function buildComparisonRows(
             expectedAdjustedAc: ancestryAdjustedExpectation(cohort, ancestryBreakdown),
           })
         : null;
-    return { variant, cohort, matched, matchedUnsupported, enrichment };
+    return { variant, cohort, matched, matchedUnsupported, unsupportedReason, enrichment };
   });
 }
 
