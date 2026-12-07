@@ -58,22 +58,31 @@ export interface ComparisonRow {
   enrichment: Enrichment | null;
 }
 
+/** One variant's matched-vs-rest comparison, or null when it's unannotated or either side lacks counts. */
+export function compareVariant(
+  cohort: CohortVariantRow,
+  matched: FilteredVariantWithStats | null,
+  ancestryBreakdown: BreakdownSegment[] = [],
+): Enrichment | null {
+  if (!cohort.annotated || !matched || cohort.aouAllAc === null || cohort.aouAllAn === null) return null;
+  return computeEnrichment(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn, {
+    expectedAdjustedAc: ancestryAdjustedExpectation(cohort, ancestryBreakdown),
+  });
+}
+
 /** The merged rows with each one's enrichment computed, keeping the candidate list's order. */
 export function buildComparisonRows(
   cohortVariants: CohortVariantRow[],
   filteredVariants: FilteredVariantRow[],
   ancestryBreakdown: BreakdownSegment[] = [],
 ): ComparisonRow[] {
-  return mergeVariantRows(cohortVariants, filteredVariants).map(({ variant, cohort: row, matched, matchedUnsupported }) => {
-    const cohort = row.annotated ? row : null;
-    const enrichment =
-      cohort && matched && cohort.aouAllAc !== null && cohort.aouAllAn !== null
-        ? computeEnrichment(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn, {
-            expectedAdjustedAc: ancestryAdjustedExpectation(cohort, ancestryBreakdown),
-          })
-        : null;
-    return { variant, cohort, matched, matchedUnsupported, enrichment };
-  });
+  return mergeVariantRows(cohortVariants, filteredVariants).map(({ variant, cohort: row, matched, matchedUnsupported }) => ({
+    variant,
+    cohort: row.annotated ? row : null,
+    matched,
+    matchedUnsupported,
+    enrichment: compareVariant(row, matched, ancestryBreakdown),
+  }));
 }
 
 /**

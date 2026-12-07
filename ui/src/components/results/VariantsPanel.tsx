@@ -11,9 +11,10 @@ import colors, { alpha, sourceTints } from "../../libs/colors";
 import { useHoveredKey } from "../../libs/hooks";
 import * as Style from "../../libs/style";
 import type { ClinVarSignificance, CohortVariantRow, FilteredVariantRow } from "../../types/results";
-import { mergeVariantRows, type MergedVariantRow } from "../../utils/comparison";
+import { compareVariant, mergeVariantRows, type MergedVariantRow } from "../../utils/comparison";
 import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
-import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
+import { exactAf, formatAcAn, formatAf, formatInt, formatInterval, formatSig } from "../../utils/format";
+import type { Enrichment } from "../../utils/statistics";
 import { describeAlternatives } from "../../utils/phenotypes";
 import { isParseableVariant } from "../../utils/variants";
 import { buildVariantsTsv } from "../../utils/tsv/variantsTsv";
@@ -32,6 +33,7 @@ import PhenotypeFilterPrompt from "./PhenotypeFilterPrompt";
 import { useTooltip } from "../common/useTooltip";
 import PopulationFrequencyTable from "./PopulationFrequencyTable";
 import ResultsPanel from "./ResultsPanel";
+import { verdictTone } from "./verdictTone";
 
 /**
  * Whether this cell's badge says more than it shows: conflicting ClinVar submissions, or a LOFTEE
@@ -404,8 +406,8 @@ const AOU_COLUMN_IDS = ["aouSubpop", "aouFreq"] as const;
 const GNOMAD_COLUMN_IDS = ["gnomadSubpop", "gnomadFreq"] as const;
 const ANNOTATION_COLUMN_IDS = ["spliceAi", "plof"] as const;
 // The AF ratio isn't a column: Review states it with the interval behind it, which a bare ratio
-// in a cell can't.
-const MATCHED_COLUMN_IDS = ["matchedFreq", "homozygotes", "heterozygotes", "clinvarPlpInTrans"] as const;
+// in a cell can't. The odds ratio is, with its interval in the cell's tooltip.
+const MATCHED_COLUMN_IDS = ["matchedFreq", "homozygotes", "heterozygotes", "clinvarPlpInTrans", "oddsRatio"] as const;
 
 const TINT_COLUMN_IDS: Record<Tint, Set<string>> = {
   aou: new Set(AOU_COLUMN_IDS),
@@ -430,6 +432,7 @@ const SORT_LABELS: Record<string, string> = {
   homozygotes: "Homozygotes",
   heterozygotes: "Heterozygotes",
   clinvarPlpInTrans: "P/LP in trans",
+  oddsRatio: "Odds ratio",
   clinvar: "ClinVar",
   spliceAi: "SpliceAI",
   plof: "pLOF",
@@ -605,6 +608,35 @@ function FrequencyCell({ af, ac, an }: { af: number; ac: number; an: number }) {
   );
 }
 
+/**
+ * The odds ratio of matched participants against the rest of the cohort, in the ink of Review's
+ * verdict for the variant (enriched red, depleted blue, similar and inconclusive greyed), so a
+ * glance down the column reads like Review's rail. The verdict and the 95% interval are in the
+ * app's tooltip rather than a native title, which the browser holds back for a second.
+ */
+function OddsRatioCell({ enrichment }: { enrichment: Enrichment | null }) {
+  if (!enrichment) return <NotAvailable />;
+  // As Review: with no carriers on either side the ratio is undetermined.
+  if (!enrichment.ci && enrichment.matchedAc === 0) return <span style={{ color: colors.textMuted }}>—</span>;
+  return <OddsRatioValue enrichment={enrichment} />;
+}
+
+function OddsRatioValue({ enrichment }: { enrichment: Enrichment }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const tone = verdictTone(enrichment);
+  const decisive = enrichment.verdict === "enriched" || enrichment.verdict === "depleted";
+  const tooltip = useTooltip(
+    ref,
+    `${tone.word}\n${enrichment.ci ? `95% CI ${formatInterval(enrichment.ci)}` : "No confidence interval"}`,
+  );
+  return (
+    <span ref={ref} style={{ color: tone.ink, fontWeight: decisive ? 600 : undefined }} {...tooltip.anchorProps}>
+      {formatSig(enrichment.oddsRatio)}
+      {tooltip.bubble}
+    </span>
+  );
+}
+
 function FrequencyHeader({ tooltip }: { tooltip?: ReactNode }) {
   const label = (
     <>
@@ -681,6 +713,10 @@ export default function VariantsPanel({
   onAddPhenotypeFilter,
 }: VariantsPanelProps) {
   const rows = useMemo(() => mergeVariantRows(cohortVariants, filteredVariants), [cohortVariants, filteredVariants]);
+  const enrichments = useMemo(
+    () => new Map(rows.map((row) => [row.variant, compareVariant(row.cohort, row.matched)])),
+    [rows],
+  );
   const [expandedVariants, setExpandedVariants] = useState<Set<string>>(new Set());
   const [sorting, setSorting] = useState<SortingState>([]);
   const { hoveredKey: hoveredRow, hoverProps: rowHoverProps } = useHoveredKey<string>();
@@ -870,6 +906,17 @@ export default function VariantsPanel({
             cell: ({ row }) => row.original.matched?.clinvarPlpInTrans ?? <NotAvailable />,
             sortUndefined: "last",
           }),
+          columnHelper.accessor((row) => enrichments.get(row.variant)?.oddsRatio, {
+            id: "oddsRatio",
+            enableSorting: hasPhenotypeFilter,
+            header: () => (
+              <InfoLabel tooltip="Odds of carrying this allele among phenotype-matched participants over the odds among the rest of the cohort. Above 1 is more common in the matched group. The 95% interval is on hover. Coloured as in Review: red where the interval sits above 1, blue below 1.">
+                Odds ratio
+              </InfoLabel>
+            ),
+            cell: ({ row }) => <OddsRatioCell enrichment={enrichments.get(row.original.variant) ?? null} />,
+            sortUndefined: "last",
+          }),
         ]),
       }),
         ],
@@ -946,7 +993,7 @@ export default function VariantsPanel({
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [columnHelper, expandedVariants, participantCount, phenotypes, hasPhenotypeFilter],
+    [columnHelper, enrichments, expandedVariants, participantCount, phenotypes, hasPhenotypeFilter],
   );
 
   // Each pinned column sticks at the left edge plus the widths of the pinned columns before it.
