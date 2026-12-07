@@ -137,6 +137,51 @@ describe("PopulationFrequencyTable", () => {
       expect(within(screen.getByText("African/African American").closest("tr")!).queryByText("MAX")).toBeNull();
     });
 
+    it("adds a row for matched groups beyond the fixed list, such as Unknown, so the rows add up to the totals", () => {
+      const withUnknown = {
+        ...stats,
+        cohortAc: 9,
+        ancestryStats: [
+          ...stats.ancestryStats,
+          { ancestry: "Unknown", ac: 2, an: 40, af: 0.05, homozygotes: 0, heterozygotes: 2 },
+        ],
+      };
+      const { container } = render(
+        <PopulationFrequencyTable variant={makeVariant({ gnomadAllAc: 1 })} matched={{ stats: withUnknown, unsupportedReason: null }} />,
+      );
+
+      const row = screen.getByText("Unknown").closest("tr")!;
+      expect(within(row).getByText("2 / 40")).toBeInTheDocument();
+      // Neither source reports it, so their cells say so; the table has one body row more than usual.
+      expect(within(row).getAllByText("Not an inferred ancestry category")).toHaveLength(2);
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(10 + 1 + 2);
+    });
+
+    it("shows a cohort made only of Unknown participants instead of dashes", () => {
+      const onlyUnknown = {
+        ...stats,
+        ancestryStats: [{ ancestry: "Unknown", ac: 2, an: 40, af: 0.05, homozygotes: 0, heterozygotes: 2 }],
+      };
+      render(<PopulationFrequencyTable variant={makeVariant()} matched={{ stats: onlyUnknown, unsupportedReason: null }} />);
+
+      expect(screen.getByText("2 / 40")).toBeInTheDocument();
+    });
+
+    it("ranks matched groups by AC / AN, not by the API's rounded AF", () => {
+      // Both arrive as 0.0005, but 1/2000 is higher than 1/2002.
+      const close = {
+        ...stats,
+        ancestryStats: [
+          { ancestry: "EUR", ac: 1, an: 2000, af: 0.0005, homozygotes: 0, heterozygotes: 1 },
+          { ancestry: "AFR", ac: 1, an: 2002, af: 0.0005, homozygotes: 0, heterozygotes: 1 },
+        ],
+      };
+      render(<PopulationFrequencyTable variant={makeVariant({ gnomadAllAc: 1 })} matched={{ stats: close, unsupportedReason: null }} />);
+
+      expect(within(screen.getByText("European").closest("tr")!).getByText("1 / 2,000").previousElementSibling).toHaveTextContent(/^.*MAX$/);
+      expect(within(screen.getByText("African/African American").closest("tr")!).getByText("1 / 2,002").previousElementSibling).not.toHaveTextContent("MAX");
+    });
+
     it("marks every matched group sharing the highest frequency as a tie", () => {
       const tied = {
         ...stats,

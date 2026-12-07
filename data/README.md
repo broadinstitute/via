@@ -236,6 +236,7 @@ From the repo root:
 ```
 python3 data/synthetic/generators/generate_vat_synthetic.py
 python3 data/synthetic/generators/generate_condition_lookup_tables_synthetic.py
+python3 data/synthetic/generators/generate_variant_carriers_synthetic.py
 python3 data/synthetic/generators/generate_use_case_fixtures.py
 data/synthetic/load_bq.sh                       # aou-via-dev:foxtrot_synthetic, VAT into v3
 ```

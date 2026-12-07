@@ -163,16 +163,22 @@ function hatched(fill: string): string {
   return `repeating-linear-gradient(135deg, transparent 0 4px, ${line} 4px 5px), ${fill}`;
 }
 
-/** The populations sharing the highest frequency among those with carriers; empty when none have any. */
-function maxPopulations(frequencies: { population: string; af: number | null; ac: number | null }[]): Set<string> {
-  let best = 0;
+/**
+ * The populations sharing the highest frequency among those with carriers; empty when none have any.
+ * Ranked by AC / AN compared exactly (cross-multiplied), not by a rounded AF: the API rounds AF to
+ * six places, so 1/2000 and 1/2002 would both arrive as 0.000500 and wrongly tie.
+ */
+function maxPopulations(counts: { population: string; ac: number | null; an: number | null }[]): Set<string> {
+  let best: { ac: number; an: number } | null = null;
   let winners = new Set<string>();
-  for (const { population, af, ac } of frequencies) {
-    if (af == null || !ac || af <= 0) continue;
-    if (af > best) {
-      best = af;
+  for (const { population, ac, an } of counts) {
+    if (!ac || !an || ac <= 0 || an <= 0) continue;
+    // ac / an versus best.ac / best.an, without dividing.
+    const order = best === null ? 1 : Math.sign(ac * best.an - best.ac * an);
+    if (order > 0) {
+      best = { ac, an };
       winners = new Set([population]);
-    } else if (af === best) {
+    } else if (order === 0) {
       winners.add(population);
     }
   }
@@ -189,6 +195,15 @@ function popmaxWithTies(frequencies: PopulationFrequency[], popmax: string | nul
   const winner = frequencies.find((f) => f.population === popmax);
   if (winner?.af == null) return new Set([popmax]);
   return new Set(frequencies.filter((f) => f.af === winner.af).map((f) => f.population));
+}
+
+/** A population's name and colour; the groups beyond the fixed list, such as "Unknown", use their own name and a neutral dot. */
+function populationLabel(population: string): string {
+  return population in SUBPOP_LABEL ? SUBPOP_LABEL[population as SubpopCode | GnomadSubpopCode] : population;
+}
+
+function populationColor(population: string): string {
+  return population in SUBPOP_COLOR ? SUBPOP_COLOR[population as SubpopCode | GnomadSubpopCode] : colors.textMuted;
 }
 
 function byPopulation(frequencies: PopulationFrequency[]): Map<string, PopulationFrequency> {
@@ -348,7 +363,15 @@ export default function PopulationFrequencyTable({ variant, matched, columnWidth
     aou: variant.aouAllAc == null && variant.aouPopulations.every((p) => p.ac == null),
     gnomad: variant.gnomadAllAc == null && variant.gnomadPopulations.every((p) => p.ac == null),
   };
-  const bodyRowCount = ALL_POPULATION_CODES.length;
+  // The fixed populations, then any other ancestry group the matched participants come in -- chiefly
+  // "Unknown", the genotyped participants whose prediction is blank, whose alleles are in the totals
+  // and so need a row of their own to add up to them. Neither source covers those groups.
+  const knownCodes: readonly string[] = ALL_POPULATION_CODES;
+  const rowPopulations: string[] = [
+    ...ALL_POPULATION_CODES,
+    ...Array.from(matchedByAncestry.keys()).filter((ancestry) => !knownCodes.includes(ancestry)),
+  ];
+  const bodyRowCount = rowPopulations.length;
 
   // The matched columns' stand-in when there's nothing to show for this variant, in one cell like
   // the sources' "not observed": the reason, if its chromosome isn't supported.
@@ -426,11 +449,11 @@ export default function PopulationFrequencyTable({ variant, matched, columnWidth
   const matchedMax = maxPopulations(
     (matchedStats?.ancestryStats ?? [])
       .filter((stats) => (AOU_SUBPOP_CODES as readonly string[]).includes(stats.ancestry))
-      .map((stats) => ({ population: stats.ancestry, af: stats.af, ac: stats.ac })),
+      .map((stats) => ({ population: stats.ancestry, ac: stats.ac, an: stats.an })),
   );
 
   /** One group's two cells for a population row. */
-  function populationCells(source: Source, population: SubpopCode | GnomadSubpopCode, rowIndex: number, hovered: boolean) {
+  function populationCells(source: Source, population: string, rowIndex: number, hovered: boolean) {
     if (source === "aou") {
       return notObserved.aou ? (
         notObservedBlock("aou", rowIndex === 0)
@@ -440,7 +463,7 @@ export default function PopulationFrequencyTable({ variant, matched, columnWidth
           ac={aouByPopulation.get(population)?.ac}
           an={aouByPopulation.get(population)?.an}
           covered={aouByPopulation.has(population)}
-          populationLabel={SUBPOP_LABEL[population]}
+          populationLabel={populationLabel(population)}
           isMax={aouMax.has(population)}
           isTie={aouMax.size > 1}
           source="aou"
@@ -454,8 +477,8 @@ export default function PopulationFrequencyTable({ variant, matched, columnWidth
           af={matchedByAncestry.get(population)?.af}
           ac={matchedByAncestry.get(population)?.ac}
           an={matchedByAncestry.get(population)?.an}
-          covered={(AOU_SUBPOP_CODES as readonly string[]).includes(population)}
-          populationLabel={SUBPOP_LABEL[population]}
+          covered={matchedByAncestry.has(population) || (AOU_SUBPOP_CODES as readonly string[]).includes(population)}
+          populationLabel={populationLabel(population)}
           isMax={matchedMax.has(population)}
           isTie={matchedMax.size > 1}
           source="matched"
@@ -473,7 +496,7 @@ export default function PopulationFrequencyTable({ variant, matched, columnWidth
         ac={gnomadByPopulation.get(population)?.ac}
         an={gnomadByPopulation.get(population)?.an}
         covered={gnomadByPopulation.has(population)}
-        populationLabel={SUBPOP_LABEL[population]}
+        populationLabel={populationLabel(population)}
         isMax={gnomadMax.has(population)}
         isTie={gnomadMax.size > 1}
         source="gnomad"
@@ -538,14 +561,14 @@ export default function PopulationFrequencyTable({ variant, matched, columnWidth
         </tr>
       </thead>
       <tbody>
-        {ALL_POPULATION_CODES.map((population, rowIndex) => {
+        {rowPopulations.map((population, rowIndex) => {
           const hovered = hoveredRow === population;
           return (
             <tr key={population} {...rowHoverProps(population)}>
               <td style={labelCellStyle(hovered)}>
                 <span style={styles.populationLabel}>
-                  <span style={Style.colorDot(SUBPOP_COLOR[population])} />
-                  {SUBPOP_LABEL[population]}
+                  <span style={Style.colorDot(populationColor(population))} />
+                  {populationLabel(population)}
                 </span>
               </td>
               {sources.map((source) => (
