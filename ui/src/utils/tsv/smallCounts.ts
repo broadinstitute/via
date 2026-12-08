@@ -19,7 +19,8 @@
 //   the odds ratio as the range AC = 1 to 19 spans. Before that's allowed, readerCanPin plays the
 //   reader: it tries every AC and genotype count the shown cells and public counts allow, and if
 //   any anchor comes out the same in all of them, and small, the block is suppressed instead.
-//   That catches the edges, where a public count leaves "<20" only one possible value.
+//   That catches the edges, where a public count leaves "<20" only one possible value. For the
+//   max subpopulation that includes being the max: its AF is at least the cohort-wide AF.
 // - Suppressed, for everything else: every cell in the block reads "suppressed", zeros and "n/a"
 //   included, so the only thing it tells a reader is that some anchor is small. (An AF of "n/a"
 //   would say the AN is 0.) Computed figures in a small-AC block are overwritten the same way.
@@ -174,11 +175,17 @@ function matchedCandidates(shown: MatchedCounts, cohort: Cohort | null): Matched
   return candidates;
 }
 
-/** Every subpopulation AC a small-AC block's cells allow. */
+/**
+ * Every subpopulation AC a small-AC block's cells allow. It's the population with the highest AF,
+ * and the cohort-wide AF is an average over the populations, so its AF is at least the cohort-wide
+ * one: with cohort-wide 100 / 1000 and an AN of 190, the AC is at least 19, and "<20" is only 19.
+ */
 function subpopCandidates(shown: SubpopCounts, cohort: Cohort | null): SubpopCounts[] {
   const candidates: SubpopCounts[] = [];
   for (let ac = 1; ac < LIMIT; ac++) {
-    if (ac <= shown.an && fitsCohort(ac, shown.an, cohort)) candidates.push({ ac, an: shown.an });
+    // AC / AN ≥ cohort AC / cohort AN, multiplied out to stay in whole numbers.
+    const atLeastCohortAf = !cohort || ac * cohort.an >= cohort.ac * shown.an;
+    if (ac <= shown.an && fitsCohort(ac, shown.an, cohort) && atLeastCohortAf) candidates.push({ ac, an: shown.an });
   }
   return candidates;
 }

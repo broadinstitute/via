@@ -44,8 +44,13 @@ function row(cells: Record<string, string> = {}): string[] {
   return HEADER.map((column) => cells[column] ?? base[column]);
 }
 
-/** Public cohort-wide counts with room for every figure in the base row. */
-const COHORT = { [COHORT_WIDE.ac]: "5000", [COHORT_WIDE.an]: "48000" };
+/**
+ * Public cohort-wide counts with room for every figure in the base row. AF 0.0104: below the max
+ * subpopulation's 0.012, as it must be.
+ */
+const COHORT = { [COHORT_WIDE.ac]: "500", [COHORT_WIDE.an]: "48000" };
+/** Cohort-wide counts low enough in AF for a max subpopulation with a small AC. */
+const RARE = { [COHORT_WIDE.ac]: "30", [COHORT_WIDE.an]: "48000" };
 const cohort = (ac: string, an: string) => ({ [COHORT_WIDE.ac]: ac, [COHORT_WIDE.an]: an });
 
 /** The masked row as a column → cell map, for readable assertions. */
@@ -105,7 +110,7 @@ describe("maskSmallCounts", () => {
     });
 
     it("bounds the max subpopulation's AF the same way, to its six decimals", () => {
-      expect(pick(masked({ aou_max_subpop_ac: "3" }), SUBPOP_COLUMNS)).toEqual(["<20", "2000", "<0.010000"]);
+      expect(pick(masked({ aou_max_subpop_ac: "3" }, RARE), SUBPOP_COLUMNS)).toEqual(["<20", "2000", "<0.010000"]);
     });
   });
 
@@ -190,6 +195,14 @@ describe("maskSmallCounts", () => {
       expect(masked(nineteen, cohort("218", "2000")).filtered_ac).toBe("<20");
     });
 
+    it("counts the max subpopulation's AF as at least the cohort-wide AF", () => {
+      // Cohort-wide AF 100 / 1000 = 0.1. With AN 190 the AC is at least 19: "<20" could only be 19.
+      const subpop = (an: string) => masked({ aou_max_subpop_ac: "19", aou_max_subpop_an: an }, cohort("100", "1000"));
+      expect(pick(subpop("190"), SUBPOP_COLUMNS)).toEqual(Array(3).fill("suppressed"));
+      // With AN 180 it's at least 18: 18 or 19, so "<20" stands.
+      expect(pick(subpop("180"), SUBPOP_COLUMNS)).toEqual(["<20", "180", "<0.111112"]);
+    });
+
     it("suppresses it when a count it can't change is small", () => {
       // (1030 − 1000) / 2 = 15 participants outside, whatever the AC.
       expect(masked({ ...nineteen, filtered_an: "1000" }, cohort("100", "1030")).filtered_ac).toBe("suppressed");
@@ -215,7 +228,7 @@ describe("maskSmallCounts", () => {
 
     it("checks against them without writing them out", () => {
       const values = maskSmallCounts(HEADER, row(), COHORT);
-      expect(values).not.toContain("5000");
+      expect(values).not.toContain("500");
       expect(values).not.toContain("48000");
     });
   });
@@ -234,7 +247,7 @@ describe("maskSmallCounts", () => {
       const noFilter = Object.fromEntries(MATCHED_COLUMNS.map((column) => [column, "n/a"]));
       expect(pick(masked(noFilter), MATCHED_COLUMNS)).toEqual(Array(9).fill("n/a"));
       expect(masked({ clinvar_plp_in_trans: "n/a" })).toMatchObject({ clinvar_plp_in_trans: "n/a", n_het: "60", filtered_ac: "102" });
-      expect(masked({ ...noFilter, aou_max_subpop_ac: "3" }).aou_max_subpop_ac).toBe("<20");
+      expect(masked({ ...noFilter, aou_max_subpop_ac: "3" }, RARE).aou_max_subpop_ac).toBe("<20");
     });
 
     it("lists every column it masks", () => {
@@ -329,6 +342,8 @@ describe("maskSmallCounts", () => {
         for (let an = 0; an <= cohortAn; an++) {
           for (let ac = 0; ac <= an; ac++) {
             if (ac > cohortAc || cohortAc - ac > cohortAn - an) continue;
+            // It's the max subpopulation, so its AF is at least the cohort-wide AF, the average of them all.
+            if (ac * cohortAn < cohortAc * an) continue;
             const cells = { aou_max_subpop_ac: String(ac), aou_max_subpop_an: String(an), aou_max_subpop_af: an ? (ac / an).toFixed(6) : "n/a" };
             const shown = pick(masked(cells, cohort(String(cohortAc), String(cohortAn))), SUBPOP_COLUMNS).join("|");
             groups.set(shown, [...(groups.get(shown) ?? []), [ac, an]]);
