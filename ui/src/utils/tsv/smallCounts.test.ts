@@ -195,6 +195,22 @@ describe("maskSmallCounts", () => {
       expect(masked(nineteen, cohort("218", "2000")).filtered_ac).toBe("<20");
     });
 
+    it("checks the public cohort-wide AN on its own when the cohort-wide AC is hidden", () => {
+      // Cohort-wide AC 5 isn't public, but AN 1000 is: (1000 − 990) / 2 = 5 participants called outside.
+      const noCarriers = { filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0", filtered_af: "0.0000" };
+      expect(pick(masked({ ...noCarriers, filtered_an: "990" }, cohort("5", "1000")), MATCHED_COLUMNS)).toEqual(Array(9).fill("suppressed"));
+      // 20 outside is allowed; the odds ratio still goes, since it's computed from the hidden AC.
+      expect(masked({ ...noCarriers, filtered_an: "960" }, cohort("5", "1000"))).toMatchObject({
+        filtered_an: "960",
+        filtered_ac: "0",
+        odds_ratio: "suppressed",
+      });
+      // The same for the max subpopulation, where it decides between "<20" and suppressing it.
+      const subpop = (an: string) => pick(masked({ aou_max_subpop_ac: "5", aou_max_subpop_an: an }, cohort("5", "1000")), SUBPOP_COLUMNS);
+      expect(subpop("990")).toEqual(Array(3).fill("suppressed"));
+      expect(subpop("960")).toEqual(["<20", "960", "<0.020834"]);
+    });
+
     it("counts the max subpopulation's AF as at least the cohort-wide AF", () => {
       // Cohort-wide AF 100 / 1000 = 0.1. With AN 190 the AC is at least 19: "<20" could only be 19.
       const subpop = (an: string) => masked({ aou_max_subpop_ac: "19", aou_max_subpop_an: an }, cohort("100", "1000"));
@@ -289,13 +305,15 @@ describe("maskSmallCounts", () => {
       // Small enough to try every table, big enough to reach each limit: AN 40, AC 20, and 20 left over.
       const cohortAn = 64;
       const found: string[] = [];
-      for (const cohortAc of [0, 20, 21, 22, 40, 43, 44, 63, 64]) {
+      // 5 and 19 aren't public: there, the reader knows only the cohort-wide AN.
+      for (const cohortAc of [0, 5, 19, 20, 21, 22, 40, 43, 44, 63, 64]) {
+        const acPublic = cohortAc === 0 || cohortAc >= 20;
         const groups = new Map<string, number[][]>();
         for (let an = 0; an <= cohortAn; an++) {
           for (let hom = 0; 2 * hom <= an; hom++) {
             for (let het = 0; 2 * hom + het <= an && hom + het <= Math.ceil(an / 2); het++) {
               const ac = 2 * hom + het;
-              if (ac > cohortAc || cohortAc - ac > cohortAn - an) continue;
+              if (acPublic && (ac > cohortAc || cohortAc - ac > cohortAn - an)) continue;
               const cells = { filtered_ac: String(ac), filtered_an: String(an), filtered_af: an ? (ac / an).toFixed(4) : "n/a", n_homalt: String(hom), n_het: String(het), clinvar_plp_in_trans: "n/a", odds_ratio: "n/a", odds_ratio_ci_low: "n/a", odds_ratio_ci_high: "n/a" };
               const shown = pick(masked(cells, cohort(String(cohortAc), String(cohortAn))), MATCHED_COLUMNS).join("|");
               groups.set(shown, [...(groups.get(shown) ?? []), [ac, an, hom, het]]);
@@ -309,8 +327,7 @@ describe("maskSmallCounts", () => {
             ["homozygotes", hom],
             ["heterozygotes", het],
             ["called without", an / 2 - hom - het],
-            ["alternate outside", cohortAc - ac],
-            ["reference outside", cohortAn - an - (cohortAc - ac)],
+            ...(acPublic ? ([["alternate outside", cohortAc - ac], ["reference outside", cohortAn - an - (cohortAc - ac)]] as [string, number][]) : []),
             ["called outside", Math.ceil((cohortAn - an) / 2)],
           ]).map((pin) => `cohort ${cohortAc}/${cohortAn}: ${pin}`),
         );
@@ -325,7 +342,8 @@ describe("maskSmallCounts", () => {
         for (let het = 0; het <= an / 2; het++) {
           for (let inTrans = 0; inTrans <= het; inTrans++) {
             const cells = { filtered_ac: String(het), filtered_an: String(an), n_homalt: "0", n_het: String(het), clinvar_plp_in_trans: String(inTrans) };
-            const shown = pick(masked(cells), MATCHED_COLUMNS).join("|");
+            // No cohort-wide counts: this is about the split alone, and the odds-ratio ranges would only slow it.
+            const shown = pick(masked(cells, {}), MATCHED_COLUMNS).join("|");
             groups.set(shown, [...(groups.get(shown) ?? []), [het, inTrans]]);
           }
         }
@@ -337,13 +355,15 @@ describe("maskSmallCounts", () => {
     it("from the max subpopulation", () => {
       const cohortAn = 120;
       const found: string[] = [];
-      for (const cohortAc of [0, 20, 21, 30, 60, 99, 100, 119, 120]) {
+      for (const cohortAc of [0, 5, 19, 20, 21, 30, 60, 99, 100, 119, 120]) {
+        const acPublic = cohortAc === 0 || cohortAc >= 20;
         const groups = new Map<string, number[][]>();
         for (let an = 0; an <= cohortAn; an++) {
           for (let ac = 0; ac <= an; ac++) {
-            if (ac > cohortAc || cohortAc - ac > cohortAn - an) continue;
+            // What the reader knows of the cohort-wide AC: nothing, when it's hidden.
+            if (acPublic && (ac > cohortAc || cohortAc - ac > cohortAn - an)) continue;
             // It's the max subpopulation, so its AF is at least the cohort-wide AF, the average of them all.
-            if (ac * cohortAn < cohortAc * an) continue;
+            if (acPublic && ac * cohortAn < cohortAc * an) continue;
             const cells = { aou_max_subpop_ac: String(ac), aou_max_subpop_an: String(an), aou_max_subpop_af: an ? (ac / an).toFixed(6) : "n/a" };
             const shown = pick(masked(cells, cohort(String(cohortAc), String(cohortAn))), SUBPOP_COLUMNS).join("|");
             groups.set(shown, [...(groups.get(shown) ?? []), [ac, an]]);
@@ -354,8 +374,7 @@ describe("maskSmallCounts", () => {
             ["AC", ac],
             ["AN", an, 40],
             ["reference", an - ac],
-            ["alternate outside", cohortAc - ac],
-            ["reference outside", cohortAn - an - (cohortAc - ac)],
+            ...(acPublic ? ([["alternate outside", cohortAc - ac], ["reference outside", cohortAn - an - (cohortAc - ac)]] as [string, number][]) : []),
             ["called outside", Math.ceil((cohortAn - an) / 2)],
           ]).map((pin) => `cohort ${cohortAc}/${cohortAn}: ${pin}`),
         );

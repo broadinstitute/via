@@ -26,9 +26,10 @@
 //   would say the AN is 0.) Computed figures in a small-AC block are overwritten the same way.
 //
 // The cohort-wide counts (COHORT_WIDE) aren't in the file but are public when they're 20 or more
-// (40 for the AN), so the caller passes them in and the outside-the-group anchors use them. A
-// smaller one isn't public: those anchors can't be worked out, and the odds ratio, which is
-// computed from it and would give it back, is suppressed. Only All of Us figures are masked;
+// (40 for the AN), so the caller passes them in and the outside-the-group anchors use them. Each
+// is public on its own: a cohort-wide AC of 5 is hidden, but the AN beside it isn't, and the
+// participants called outside the group need only the AN. A hidden one can't be worked against,
+// and the odds ratio, which is computed from both and would give a hidden one back, is suppressed. Only All of Us figures are masked;
 // gnomAD's are public and stay exact.
 
 import { computeEnrichment, type Enrichment } from "../statistics";
@@ -64,11 +65,17 @@ const SUBPOP = { ac: "aou_max_subpop_ac", an: "aou_max_subpop_an", af: "aou_max_
 /** Every exported column the masker reads or rewrites; the export's tests check each is there. */
 export const MASKED_COLUMNS: readonly string[] = [...Object.values(MATCHED), ...ODDS_RATIO, ...Object.values(SUBPOP)];
 
-/** The cohort-wide counts, when they're public. */
+/**
+ * The cohort-wide counts, each null unless it's public. They're public independently: a cohort-wide
+ * AC of 5 is hidden, but the AN beside it is still public, and checks that need only the AN use it.
+ */
 interface Cohort {
-  ac: number;
-  an: number;
+  ac: number | null;
+  an: number | null;
 }
+
+/** Both cohort-wide counts, when both are public: what the odds ratio needs. */
+const bothPublic = (cohort: Cohort) => (cohort.ac !== null && cohort.an !== null ? { ac: cohort.ac, an: cohort.an } : null);
 
 interface MatchedCounts {
   ac: number;
@@ -89,24 +96,28 @@ interface Anchor<T> {
   name: string;
   limit: number;
   /** Null when it can't be worked out, e.g. without public cohort-wide counts. */
-  count: (counts: T, cohort: Cohort | null) => number | null;
+  count: (counts: T, cohort: Cohort) => number | null;
 }
 
 /** Outside the group: what's left of the cohort-wide counts once the group's are taken away. */
 function outsideAnchors<T extends { ac: number; an: number }>(group: string): Anchor<T>[] {
   return [
-    { name: `alternate alleles outside the ${group}`, limit: LIMIT, count: (c, cohort) => cohort && cohort.ac - c.ac },
+    {
+      name: `alternate alleles outside the ${group}`,
+      limit: LIMIT,
+      count: (c, cohort) => (cohort.ac === null ? null : cohort.ac - c.ac),
+    },
     {
       // Few of them means few participants there without two copies (1 is one heterozygote).
       name: `reference alleles outside the ${group}`,
       limit: LIMIT,
-      count: (c, cohort) => cohort && cohort.an - c.an - (cohort.ac - c.ac),
+      count: (c, cohort) => (cohort.ac === null || cohort.an === null ? null : cohort.an - c.an - (cohort.ac - c.ac)),
     },
     {
       // Half the alleles, rounded up so one allele (a man on chrX) counts as a person.
       name: `participants called outside the ${group}`,
       limit: LIMIT,
-      count: (c, cohort) => cohort && Math.ceil((cohort.an - c.an) / 2),
+      count: (c, cohort) => (cohort.an === null ? null : Math.ceil((cohort.an - c.an) / 2)),
     },
   ];
 }
@@ -134,7 +145,7 @@ const SUBPOP_ANCHORS: readonly Anchor<SubpopCounts>[] = [
 
 const isSmall = (count: number | null, limit: number) => count !== null && count >= 1 && count < limit;
 
-function anySmall<T>(anchors: readonly Anchor<T>[], counts: T, cohort: Cohort | null): boolean {
+function anySmall<T>(anchors: readonly Anchor<T>[], counts: T, cohort: Cohort): boolean {
   return anchors.some(({ count, limit }) => isSmall(count(counts, cohort), limit));
 }
 
@@ -144,7 +155,7 @@ function anySmall<T>(anchors: readonly Anchor<T>[], counts: T, cohort: Cohort | 
  * it's small. The candidates can be a little narrower than a real reader's (the AN / 2 limit on
  * participants errs on chrX), which only makes this suppress more; with none left, it suppresses.
  */
-function readerCanPin<T>(candidates: readonly T[], anchors: readonly Anchor<T>[], cohort: Cohort | null): boolean {
+function readerCanPin<T>(candidates: readonly T[], anchors: readonly Anchor<T>[], cohort: Cohort): boolean {
   if (candidates.length === 0) return true;
   return anchors.some(({ count, limit }) => {
     const values = new Set(candidates.map((candidate) => count(candidate, cohort)));
@@ -156,12 +167,12 @@ function readerCanPin<T>(candidates: readonly T[], anchors: readonly Anchor<T>[]
 /** The counts a "0" or "<20" label allows. */
 const allowed = (count: number) => (count === 0 ? [0] : Array.from({ length: LIMIT - 1 }, (_, i) => i + 1));
 
-/** Whether an AC of `ac` fits the public cohort-wide counts, given the group's AN. */
-const fitsCohort = (ac: number, an: number, cohort: Cohort | null) =>
-  !cohort || (ac <= cohort.ac && cohort.ac - ac <= cohort.an - an);
+/** Whether an AC of `ac` fits the public cohort-wide counts, given the group's AN; each limit needs its counts. */
+const fitsCohort = (ac: number, an: number, cohort: Cohort) =>
+  (cohort.ac === null || ac <= cohort.ac) && (cohort.ac === null || cohort.an === null || cohort.ac - ac <= cohort.an - an);
 
 /** Every matched AC, homozygote, heterozygote and in-trans count a small-AC block's cells allow. */
-function matchedCandidates(shown: MatchedCounts, cohort: Cohort | null): MatchedCounts[] {
+function matchedCandidates(shown: MatchedCounts, cohort: Cohort): MatchedCounts[] {
   const candidates: MatchedCounts[] = [];
   for (let ac = 1; ac < LIMIT; ac++) {
     if (ac > shown.an || !fitsCohort(ac, shown.an, cohort)) continue;
@@ -180,11 +191,11 @@ function matchedCandidates(shown: MatchedCounts, cohort: Cohort | null): Matched
  * and the cohort-wide AF is an average over the populations, so its AF is at least the cohort-wide
  * one: with cohort-wide 100 / 1000 and an AN of 190, the AC is at least 19, and "<20" is only 19.
  */
-function subpopCandidates(shown: SubpopCounts, cohort: Cohort | null): SubpopCounts[] {
+function subpopCandidates(shown: SubpopCounts, cohort: Cohort): SubpopCounts[] {
   const candidates: SubpopCounts[] = [];
   for (let ac = 1; ac < LIMIT; ac++) {
     // AC / AN ≥ cohort AC / cohort AN, multiplied out to stay in whole numbers.
-    const atLeastCohortAf = !cohort || ac * cohort.an >= cohort.ac * shown.an;
+    const atLeastCohortAf = cohort.ac === null || cohort.an === null || ac * cohort.an >= cohort.ac * shown.an;
     if (ac <= shown.an && fitsCohort(ac, shown.an, cohort) && atLeastCohortAf) candidates.push({ ac, an: shown.an });
   }
   return candidates;
@@ -209,10 +220,10 @@ export function maskSmallCounts(
 
   const cohortAc = count(known[COHORT_WIDE.ac]);
   const cohortAn = count(known[COHORT_WIDE.an]);
-  const cohort: Cohort | null =
-    cohortAc !== null && cohortAn !== null && (cohortAc === 0 || cohortAc >= LIMIT) && cohortAn >= ALLELE_NUMBER_LIMIT
-      ? { ac: cohortAc, an: cohortAn }
-      : null;
+  const cohort: Cohort = {
+    ac: cohortAc !== null && (cohortAc === 0 || cohortAc >= LIMIT) ? cohortAc : null,
+    an: cohortAn !== null && cohortAn >= ALLELE_NUMBER_LIMIT ? cohortAn : null,
+  };
 
   /**
    * Writes `text` over `columns`. "n/a" stays only where `keepNotApplicable` says so: in a block
@@ -251,7 +262,7 @@ export function maskSmallCounts(
     if (!anySmall(MATCHED_ANCHORS, matched, cohort)) {
       // Exact, but the odds ratio is computed from the cohort-wide counts: without public ones, it
       // would give a hidden one back.
-      if (!cohort) write(ODDS_RATIO, SUPPRESSED);
+      if (!bothPublic(cohort)) write(ODDS_RATIO, SUPPRESSED);
     } else if (
       isSmall(matched.ac, LIMIT) &&
       matched.an >= ALLELE_NUMBER_LIMIT &&
@@ -262,7 +273,8 @@ export function maskSmallCounts(
         if (count(cells.get(column)) !== 0) write([column], SMALL, true);
       }
       write([MATCHED.af], `<${roundUp(LIMIT / matched.an, 4)}`);
-      const ranges = cohort ? oddsRatioRanges(matched.an, cohort) : null;
+      const both = bothPublic(cohort);
+      const ranges = both ? oddsRatioRanges(matched.an, both) : null;
       for (const column of ODDS_RATIO) write([column], ranges?.[column] ?? SUPPRESSED);
     } else {
       write(matchedColumns, SUPPRESSED);
@@ -301,7 +313,7 @@ const ODDS_RATIO_FIGURES: Readonly<Record<string, (enrichment: Enrichment) => nu
  * The odds ratio and its interval's ends, each as the "[low, high]" range it takes over every
  * matched AC of 1 to 19 the other counts allow. Null for a column no AC in that range gives a value.
  */
-function oddsRatioRanges(matchedAn: number, cohort: Cohort): Record<string, string | null> {
+function oddsRatioRanges(matchedAn: number, cohort: { ac: number; an: number }): Record<string, string | null> {
   const enrichments: Enrichment[] = [];
   for (let ac = 1; ac < LIMIT; ac++) {
     const enrichment = computeEnrichment(ac, matchedAn, cohort.ac, cohort.an);
