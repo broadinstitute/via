@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { computeEnrichment } from "../statistics";
 import { COHORT_WIDE, MASKED_COLUMNS, maskSmallCounts } from "./smallCounts";
 
 const HEADER = [
@@ -31,7 +32,7 @@ function row(cells: Record<string, string> = {}): string[] {
     gnomad_max_subpop_an: "30",
     filtered_ac: "102", // 2 × 21 homozygotes + 60 heterozygotes
     filtered_an: "1000",
-    filtered_af: "0.0720",
+    filtered_af: "0.1020",
     n_homalt: "21",
     n_het: "60", // 35 of them without a P/LP variant in trans
     clinvar_plp_in_trans: "25",
@@ -43,407 +44,308 @@ function row(cells: Record<string, string> = {}): string[] {
   return HEADER.map((column) => cells[column] ?? base[column]);
 }
 
+/** Public cohort-wide counts with room for every figure in the base row. */
+const COHORT = { [COHORT_WIDE.ac]: "5000", [COHORT_WIDE.an]: "48000" };
+const cohort = (ac: string, an: string) => ({ [COHORT_WIDE.ac]: ac, [COHORT_WIDE.an]: an });
+
 /** The masked row as a column → cell map, for readable assertions. */
-function masked(cells: Record<string, string> = {}, known: Record<string, string> = {}): Record<string, string> {
+function masked(cells: Record<string, string> = {}, known: Record<string, string> = COHORT): Record<string, string> {
   const values = maskSmallCounts(HEADER, row(cells), known);
   return Object.fromEntries(HEADER.map((column, index) => [column, values[index]]));
 }
 
+const MATCHED_COLUMNS = ["filtered_ac", "filtered_an", "filtered_af", "n_homalt", "n_het", "clinvar_plp_in_trans", "odds_ratio", "odds_ratio_ci_low", "odds_ratio_ci_high"];
+const SUBPOP_COLUMNS = ["aou_max_subpop_ac", "aou_max_subpop_an", "aou_max_subpop_af"];
+const pick = (result: Record<string, string>, columns: string[]) => columns.map((column) => result[column]);
+
 describe("maskSmallCounts", () => {
   it("leaves a row with no small counts unchanged", () => {
-    expect(maskSmallCounts(HEADER, row())).toEqual(row());
+    expect(maskSmallCounts(HEADER, row(), COHORT)).toEqual(row());
   });
 
-  it("hides participant counts of 1 to 19 as <20, and shows 20, which is allowed", () => {
-    expect(masked({ clinvar_plp_in_trans: "1" }).clinvar_plp_in_trans).toBe("<20");
-    expect(masked({ clinvar_plp_in_trans: "19" }).clinvar_plp_in_trans).toBe("<20");
-    expect(masked({ clinvar_plp_in_trans: "20" }).clinvar_plp_in_trans).toBe("20");
-  });
-
-  it("shows zero, which the policy allows", () => {
+  it("shows zero, and 20, which the policy allows", () => {
     expect(masked({ clinvar_plp_in_trans: "0" }).clinvar_plp_in_trans).toBe("0");
-    expect(masked({ aou_max_subpop_ac: "0", aou_max_subpop_af: "0.000000" })).toMatchObject({
-      aou_max_subpop_ac: "0",
-      aou_max_subpop_af: "0.000000",
-    });
+    expect(masked({ clinvar_plp_in_trans: "20" }).clinvar_plp_in_trans).toBe("20");
+    expect(pick(masked({ aou_max_subpop_ac: "0", aou_max_subpop_af: "0.000000" }), SUBPOP_COLUMNS)).toEqual(["0", "2000", "0.000000"]);
   });
 
-  it("hides allele numbers under 40, since that's 19 or fewer people", () => {
-    expect(masked({ aou_max_subpop_an: "39" }).aou_max_subpop_an).toBe("<40");
-    expect(masked({ aou_max_subpop_an: "40" }).aou_max_subpop_an).toBe("40");
-  });
+  describe("a small AC", () => {
+    // Three heterozygotes and no homozygotes: AC 3, and nothing else small.
+    const smallAc = { filtered_ac: "3", n_het: "3", n_homalt: "0", clinvar_plp_in_trans: "0", filtered_af: "0.0030" };
 
-  it("bounds an AF computed from a small AC, hides one computed from a hidden AN, and leaves public gnomAD figures", () => {
-    // AC of 1 to 19 out of 2000 alleles: the AF is under 20 / 2000, which says no more than "<20".
-    expect(masked({ aou_max_subpop_ac: "3" })).toMatchObject({ aou_max_subpop_ac: "<20", aou_max_subpop_af: "<0.010000" });
-    expect(masked({ aou_max_subpop_an: "30" })).toMatchObject({ aou_max_subpop_an: "<40", aou_max_subpop_af: "suppressed" });
-    expect(masked()).toMatchObject({ gnomad_max_subpop_ac: "5", gnomad_max_subpop_an: "30" });
-  });
-
-  it("hides the matched AF and the odds ratio when the matched AC or AN is hidden, in any form", () => {
-    expect(masked({ filtered_an: "36" })).toMatchObject({
-      filtered_an: "<40",
-      filtered_af: "suppressed",
-      odds_ratio: "suppressed",
-    });
-    expect(masked({ filtered_ac: "3", odds_ratio_ci_high: "Inf" })).toMatchObject({
-      odds_ratio: "suppressed",
-      odds_ratio_ci_low: "suppressed",
-      odds_ratio_ci_high: "suppressed",
-    });
-    expect(masked({ filtered_ac: "3", odds_ratio: "1.2e-7" }).odds_ratio).toBe("suppressed");
-  });
-
-  describe("ranges in place of suppressed figures", () => {
-    // Three heterozygotes and no homozygotes: AC 3 is "<20" and nothing else is hidden.
-    const smallAc = { filtered_ac: "3", n_het: "3", n_homalt: "0", clinvar_plp_in_trans: "0" };
-    const cohortWide = { [COHORT_WIDE.ac]: "100", [COHORT_WIDE.an]: "24000" };
-
-    it("bounds the matched AF by 20 / AN, rounded up to the column's four decimals", () => {
-      expect(masked(smallAc)).toMatchObject({ filtered_ac: "<20", filtered_an: "1000", filtered_af: "<0.0200" });
+    it("reads <20 with the genotype counts behind it, keeps the AN, and bounds the AF by 20 / AN", () => {
+      expect(masked(smallAc)).toMatchObject({
+        filtered_ac: "<20",
+        n_het: "<20",
+        n_homalt: "0",
+        clinvar_plp_in_trans: "0",
+        filtered_an: "1000",
+        filtered_af: "<0.0200",
+      });
       // 20 / 98 = 0.20408…, rounded up, never to nearest, so the bound is never tighter than the counts.
       expect(masked({ ...smallAc, filtered_an: "98" }).filtered_af).toBe("<0.2041");
+      // In trans, under a small number of heterozygotes, is small too.
+      expect(masked({ ...smallAc, n_het: "5", filtered_ac: "5", clinvar_plp_in_trans: "2" }).clinvar_plp_in_trans).toBe("<20");
     });
 
-    it("gives the odds ratio and its interval as the range they span over AC = 1 to 19", () => {
-      const result = masked(smallAc, cohortWide);
-      for (const column of ["odds_ratio", "odds_ratio_ci_low", "odds_ratio_ci_high"]) {
-        expect(result[column]).toMatch(/^\[[\d.e+-]+, ([\d.e+-]+|Inf)\]$/);
+    it("gives the odds ratio and its interval as ranges that hold the figures for every AC of 1 to 19", () => {
+      const result = masked(smallAc, cohort("100", "24000"));
+      const ranges = pick(result, ["odds_ratio", "odds_ratio_ci_low", "odds_ratio_ci_high"]).map((cell) => {
+        const match = cell.match(/^\[(\S+), (\S+)\]$/);
+        expect(match, cell).not.toBeNull();
+        return match!.slice(1).map((end) => (end === "Inf" ? Infinity : Number(end)));
+      });
+      for (let ac = 1; ac < 20; ac++) {
+        const { oddsRatio, ci } = computeEnrichment(ac, 1000, 100, 24000)!;
+        [oddsRatio, ci![0], ci![1]].forEach((figure, column) => {
+          expect(figure).toBeGreaterThanOrEqual(ranges[column][0]);
+          expect(figure).toBeLessThanOrEqual(ranges[column][1]);
+        });
       }
-      // Every AC the label allows gives an odds ratio inside the printed range.
-      const [low, high] = result.odds_ratio.slice(1, -1).split(", ").map(Number);
-      expect(low).toBeLessThan(high);
-      expect(low).toBeLessThanOrEqual(0.24); // AC = 1: 1/999 against 99/22901, about 0.23
-      expect(high).toBeGreaterThanOrEqual(4.5); // AC = 19: about 4.5
     });
 
-    it("keeps the odds ratio suppressed without the cohort-wide counts to compute the range from", () => {
-      expect(masked(smallAc).odds_ratio).toBe("suppressed");
-    });
-
-    it("keeps figures suppressed when the AC is hidden for any reason but being small", () => {
-      // Linked to a small homozygote count, AC reads "suppressed": a range would undo the linking.
-      expect(masked({ n_homalt: "3", n_het: "30", filtered_ac: "36" }, cohortWide)).toMatchObject({
-        filtered_ac: "suppressed",
-        filtered_af: "suppressed",
-        odds_ratio: "suppressed",
-      });
-      // A small AC linked to a "suppressed" one becomes "suppressed" too, and so does its AF.
-      expect(masked({ filtered_ac: "3", n_het: "60", n_homalt: "21" })).toMatchObject({
-        filtered_ac: "suppressed",
-        filtered_af: "suppressed",
-      });
-      // Hidden by its AN, AC stays "suppressed" and the AF with it.
-      expect(masked({ ...smallAc, filtered_an: "36" }, cohortWide)).toMatchObject({
-        filtered_an: "<40",
-        filtered_af: "suppressed",
-        odds_ratio: "suppressed",
-      });
-      // The max subpopulation's AC hidden by a small number of reference alleles keeps its AF hidden.
-      expect(masked({ aou_max_subpop_ac: "1990", aou_max_subpop_an: "2000" })).toMatchObject({
-        aou_max_subpop_ac: "suppressed",
-        aou_max_subpop_af: "suppressed",
-      });
-    });
-
-    it("leaves n/a alone", () => {
-      expect(masked({ ...smallAc, odds_ratio: "n/a", odds_ratio_ci_low: "n/a", odds_ratio_ci_high: "n/a" }, cohortWide)).toMatchObject({
-        odds_ratio: "n/a",
-        odds_ratio_ci_low: "n/a",
-        odds_ratio_ci_high: "n/a",
-      });
+    it("bounds the max subpopulation's AF the same way, to its six decimals", () => {
+      expect(pick(masked({ aou_max_subpop_ac: "3" }), SUBPOP_COLUMNS)).toEqual(["<20", "2000", "<0.010000"]);
     });
   });
 
-  it("hides AC, het and hom together when any one is small, so none can be worked out", () => {
-    // 2 × 3 + 30 = 36: the small hom count would follow from AC and het.
-    // The small one is labelled "suppressed" too, so the labels don't tell it apart from the rest.
-    expect(masked({ n_homalt: "3", n_het: "30", filtered_ac: "36" })).toMatchObject({
-      n_homalt: "suppressed",
-      n_het: "suppressed",
-      filtered_ac: "suppressed",
-      filtered_af: "suppressed",
-      odds_ratio: "suppressed",
+  describe("anchors: a block with any count of 1 to 19 a reader could work out is suppressed whole", () => {
+    // Each anchor at 19, 20 and 0, as [cells, cohort-wide counts]. The block's AN is the tell: a
+    // small-AC block keeps it, a suppressed one doesn't.
+    const cases: { anchor: string; block: "matched" | "subpop"; at: Record<19 | 20 | 0, [Record<string, string>, Record<string, string>?]> }[] = [
+      { anchor: "homozygotes", block: "matched", at: { 19: [{ n_homalt: "19", filtered_ac: "98" }], 20: [{ n_homalt: "20", filtered_ac: "100" }], 0: [{ n_homalt: "0", filtered_ac: "60" }] } },
+      { anchor: "heterozygotes", block: "matched", at: { 19: [{ n_het: "19", filtered_ac: "61", clinvar_plp_in_trans: "0" }], 20: [{ n_het: "20", filtered_ac: "62", clinvar_plp_in_trans: "0" }], 0: [{ n_het: "0", filtered_ac: "42", clinvar_plp_in_trans: "0" }] } },
+      { anchor: "in trans", block: "matched", at: { 19: [{ clinvar_plp_in_trans: "19" }], 20: [{ clinvar_plp_in_trans: "20" }], 0: [{ clinvar_plp_in_trans: "0" }] } },
+      { anchor: "heterozygotes without one in trans", block: "matched", at: { 19: [{ clinvar_plp_in_trans: "41" }], 20: [{ clinvar_plp_in_trans: "40" }], 0: [{ clinvar_plp_in_trans: "60" }] } },
+      // 21 + 60 carriers: AN / 2 − 81.
+      { anchor: "called participants without the variant", block: "matched", at: { 19: [{ filtered_an: "200" }], 20: [{ filtered_an: "202" }], 0: [{ filtered_an: "162" }] } },
+      { anchor: "matched allele number", block: "matched", at: { 19: [{ filtered_an: "39", filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0" }], 20: [{ filtered_an: "40", filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0" }], 0: [{ filtered_an: "0", filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0" }] } },
+      { anchor: "alternate alleles outside the matched group", block: "matched", at: { 19: [{}, cohort("121", "48000")], 20: [{}, cohort("122", "48000")], 0: [{}, cohort("102", "48000")] } },
+      // (cohort AN − 1000) − (cohort AC − 102), with cohort AC 47083.
+      { anchor: "reference alleles outside the matched group", block: "matched", at: { 19: [{}, cohort("47083", "48000")], 20: [{}, cohort("47083", "48001")], 0: [{}, cohort("47083", "47981")] } },
+      { anchor: "participants called outside the matched group", block: "matched", at: { 19: [{}, cohort("102", "1038")], 20: [{}, cohort("102", "1040")], 0: [{}, cohort("102", "1000")] } },
+      { anchor: "subpopulation allele number", block: "subpop", at: { 19: [{ aou_max_subpop_an: "39", aou_max_subpop_ac: "0" }], 20: [{ aou_max_subpop_an: "40", aou_max_subpop_ac: "0" }], 0: [{ aou_max_subpop_an: "0", aou_max_subpop_ac: "0" }] } },
+      { anchor: "subpopulation reference alleles", block: "subpop", at: { 19: [{ aou_max_subpop_an: "100", aou_max_subpop_ac: "81" }], 20: [{ aou_max_subpop_an: "100", aou_max_subpop_ac: "80" }], 0: [{ aou_max_subpop_an: "100", aou_max_subpop_ac: "100" }] } },
+      { anchor: "alternate alleles outside the max subpopulation", block: "subpop", at: { 19: [{}, cohort("43", "48000")], 20: [{}, cohort("44", "48000")], 0: [{}, cohort("24", "48000")] } },
+      // (cohort AN − 2000) − (cohort AC − 24), with cohort AC 5000.
+      { anchor: "reference alleles outside the max subpopulation", block: "subpop", at: { 19: [{}, cohort("5000", "6995")], 20: [{}, cohort("5000", "6996")], 0: [{}, cohort("5000", "6976")] } },
+      { anchor: "participants called outside the max subpopulation", block: "subpop", at: { 19: [{}, cohort("24", "2038")], 20: [{}, cohort("24", "2040")], 0: [{}, cohort("24", "2000")] } },
+    ];
+
+    it.each(cases)("$anchor", ({ block, at }) => {
+      const an = block === "matched" ? "filtered_an" : "aou_max_subpop_an";
+      const [cells19, known19 = COHORT] = at[19];
+      const [cells20, known20 = COHORT] = at[20];
+      const [cells0, known0 = COHORT] = at[0];
+      expect(masked(cells19, known19)[an]).toBe("suppressed");
+      expect(masked(cells20, known20)[an]).toBe(cells20[an] ?? row()[HEADER.indexOf(an)]);
+      expect(masked(cells0, known0)[an]).toBe(cells0[an] ?? row()[HEADER.indexOf(an)]);
+    });
+
+    it("suppresses every cell of the block, zeros and n/a included, and leaves the other block alone", () => {
+      // An interval of "n/a" says the counts allow only one table, so it goes too.
+      const result = masked({ n_homalt: "19", filtered_ac: "98", clinvar_plp_in_trans: "0", odds_ratio_ci_high: "n/a" });
+      expect(pick(result, MATCHED_COLUMNS)).toEqual(Array(9).fill("suppressed"));
+      expect(pick(result, SUBPOP_COLUMNS)).toEqual(["24", "2000", "0.012000"]);
+      expect(result).toMatchObject({ gnomad_max_subpop_ac: "5", gnomad_max_subpop_an: "30" });
     });
   });
 
-  it("gives a linked group one label, so mixed labels can't pin a count with the participants called", () => {
-    // 42 / 2 = 21 called. Labelled "suppressed" (≥ 20) and "<20" (1 to 19), homozygotes and
-    // heterozygotes could only be 20 and 1. As one label, each says only "not zero".
-    expect(
-      masked({ filtered_an: "42", n_homalt: "20", n_het: "1", filtered_ac: "41", clinvar_plp_in_trans: "0" }),
-    ).toMatchObject({
-      filtered_an: "42",
-      n_homalt: "suppressed",
-      n_het: "suppressed",
-      filtered_ac: "suppressed",
-      filtered_af: "suppressed",
-      odds_ratio: "suppressed",
-      clinvar_plp_in_trans: "0",
+  describe("cases from review", () => {
+    it("doesn't tell an in-trans count of 20 from 1 to 19 under 21 heterozygotes", () => {
+      // 21 − 20 = 1 heterozygote without one in trans: the whole block goes, so nothing tells it apart.
+      const inTrans = (plp: string) =>
+        masked({ n_het: "21", n_homalt: "0", filtered_ac: "21", clinvar_plp_in_trans: plp, filtered_an: "1000" });
+      expect(pick(inTrans("20"), MATCHED_COLUMNS)).toEqual(Array(9).fill("suppressed"));
+      expect(pick(inTrans("19"), MATCHED_COLUMNS)).toEqual(pick(inTrans("20"), MATCHED_COLUMNS));
     });
-  });
 
-  it("hides the in-trans count when the heterozygotes are hidden, since it's a floor on them", () => {
-    // In trans = 20 would put heterozygotes at ≥ 20; with homozygotes ≥ 1 and 21 called, that's
-    // exactly 20 heterozygotes and 1 homozygote.
-    expect(
-      masked({ filtered_an: "42", n_homalt: "1", n_het: "20", filtered_ac: "22", clinvar_plp_in_trans: "20" }),
-    ).toMatchObject({
-      n_homalt: "suppressed",
-      n_het: "suppressed",
-      filtered_ac: "suppressed",
-      clinvar_plp_in_trans: "suppressed",
-    });
-  });
-
-  it("hides AN and the genotype counts when they'd give away 1 to 19 homozygous-reference participants", () => {
-    // 100 / 2 − 21 − 25 = 4 called participants without the variant, though every figure is over 20.
-    expect(masked({ filtered_an: "100", n_homalt: "21", n_het: "25", filtered_ac: "67" })).toMatchObject({
-      filtered_an: "suppressed",
-      n_homalt: "suppressed",
-      n_het: "suppressed",
-      filtered_ac: "suppressed",
-      filtered_af: "suppressed",
-      odds_ratio: "suppressed",
-    });
-    // 19 is still hidden; 20, or 0 (every called participant a carrier), is allowed.
-    expect(masked({ filtered_an: "140", n_homalt: "21", n_het: "30" }).filtered_an).toBe("suppressed");
-    expect(masked({ filtered_an: "142", n_homalt: "21", n_het: "30" }).filtered_an).toBe("142");
-    expect(masked({ filtered_an: "102", n_homalt: "21", n_het: "30" }).filtered_an).toBe("102");
-  });
-
-  it("keeps a zero showing when hiding counts for a small homozygous-reference count", () => {
-    // 60 / 2 − 0 − 25 = 5.
-    expect(masked({ filtered_an: "60", n_homalt: "0", n_het: "25", filtered_ac: "25" })).toMatchObject({
-      filtered_an: "suppressed",
-      n_homalt: "0",
-      n_het: "suppressed",
-      filtered_ac: "suppressed",
-    });
-  });
-
-  it("hides the in-trans count when it would give away 1 to 19 heterozygotes without one", () => {
-    // 30 − 25 = 5 heterozygotes without a P/LP variant in trans, though both counts are over 20.
-    expect(
-      masked({ filtered_an: "1000", filtered_ac: "30", n_homalt: "0", n_het: "30", clinvar_plp_in_trans: "25" }),
-    ).toMatchObject({
-      clinvar_plp_in_trans: "suppressed",
-      // Hiding the in-trans count is enough: the genotype counts and what's computed from them stay.
-      n_het: "30",
-      filtered_ac: "30",
-      filtered_af: "0.0720",
-      odds_ratio: "4.381",
-    });
-    // 19 is still hidden; 20, or 0 (every heterozygote has one), is allowed.
-    expect(masked({ n_het: "44", clinvar_plp_in_trans: "25" }).clinvar_plp_in_trans).toBe("suppressed");
-    expect(masked({ n_het: "45", clinvar_plp_in_trans: "25" }).clinvar_plp_in_trans).toBe("25");
-    expect(masked({ n_het: "60", clinvar_plp_in_trans: "60" }).clinvar_plp_in_trans).toBe("60");
-  });
-
-  it("gives the in-trans count one label under 21 heterozygotes, where \"suppressed\" could only mean 20", () => {
-    const inTrans = (het: string, plp: string) =>
-      masked({ filtered_ac: het, filtered_an: "1000", n_homalt: "0", n_het: het, clinvar_plp_in_trans: plp });
-    // In trans 20 is hidden for leaving 1 heterozygote without; 1 to 19 read the same, so no value is pinned.
-    for (const plp of ["1", "19", "20"]) expect(inTrans("21", plp).clinvar_plp_in_trans, plp).toBe("suppressed");
-    expect(inTrans("21", "21").clinvar_plp_in_trans).toBe("21");
-    expect(inTrans("21", "0").clinvar_plp_in_trans).toBe("0");
-    // The heterozygotes and what follows from them stay.
-    expect(inTrans("21", "20")).toMatchObject({ n_het: "21", filtered_ac: "21", filtered_af: "0.0720" });
-    // Under 22, "suppressed" could be 20 or 21, so the labels stay apart.
-    expect(inTrans("22", "1").clinvar_plp_in_trans).toBe("<20");
-    expect(inTrans("22", "20").clinvar_plp_in_trans).toBe("suppressed");
-  });
-
-  it("gives the matched AC one label under a cohort-wide AC of 21, where \"suppressed\" could only mean 20", () => {
-    const matched = (cohortAc: string, ac: string) =>
-      masked(
-        { filtered_ac: ac, filtered_an: "1000", n_homalt: "0", n_het: ac, clinvar_plp_in_trans: "0" },
-        { [COHORT_WIDE.ac]: cohortAc, [COHORT_WIDE.an]: "24000" },
+    it("hides the matched block when 1 reference allele is left outside it", () => {
+      // 300 homozygotes and 201 heterozygotes: AC 801 of 1800. Outside, (2000 − 1800) − (1000 − 801) = 1.
+      const result = masked(
+        { filtered_ac: "801", filtered_an: "1800", n_homalt: "300", n_het: "201", clinvar_plp_in_trans: "25" },
+        cohort("1000", "2000"),
       );
-    for (const ac of ["1", "19", "20"]) {
-      // Linked counts follow, and the AF gets no bound: "<0.0200" would tell 1 to 19 from 20.
-      expect(matched("21", ac), ac).toMatchObject({ filtered_ac: "suppressed", n_het: "suppressed", filtered_af: "suppressed" });
-    }
-    expect(matched("21", "21").filtered_ac).toBe("21");
-    expect(matched("21", "0").filtered_ac).toBe("0");
-    expect(matched("22", "1")).toMatchObject({ filtered_ac: "<20", filtered_af: "<0.0200" });
-  });
-
-  it("gives the matched AN one label under a cohort-wide AN of 41", () => {
-    const an = (cohortAn: string, matchedAn: string) =>
-      masked(
-        { filtered_an: matchedAn, filtered_ac: "n/a", n_homalt: "n/a", n_het: "n/a", clinvar_plp_in_trans: "n/a" },
-        { [COHORT_WIDE.an]: cohortAn },
-      ).filtered_an;
-    expect([an("41", "39"), an("41", "40"), an("41", "41")]).toEqual(["suppressed", "suppressed", "41"]);
-    expect(an("42", "39")).toBe("<40");
-  });
-
-  it("hides the max-subpopulation AC and AF when AN − AC gives away 1 to 19 reference-allele carriers", () => {
-    // 100 − 99 = 1 reference allele: exactly one heterozygote, though both counts are over 20.
-    expect(masked({ aou_max_subpop_ac: "99", aou_max_subpop_an: "100", aou_max_subpop_af: "0.990000" })).toMatchObject({
-      aou_max_subpop_ac: "suppressed",
-      aou_max_subpop_af: "suppressed",
-      aou_max_subpop_an: "100",
+      expect(pick(result, MATCHED_COLUMNS)).toEqual(Array(9).fill("suppressed"));
     });
-    // 19 is still hidden; 20, or 0 (the variant fixed in the subpopulation), is allowed.
-    expect(masked({ aou_max_subpop_ac: "81", aou_max_subpop_an: "100" }).aou_max_subpop_ac).toBe("suppressed");
-    expect(masked({ aou_max_subpop_ac: "80", aou_max_subpop_an: "100" }).aou_max_subpop_ac).toBe("80");
-    expect(masked({ aou_max_subpop_ac: "100", aou_max_subpop_an: "100" }).aou_max_subpop_ac).toBe("100");
-  });
 
-  it("checks the max-subpopulation pair in an export without a phenotype filter", () => {
-    const matchedNa = { filtered_ac: "n/a", filtered_an: "n/a", filtered_af: "n/a", n_homalt: "n/a", n_het: "n/a" };
-    expect(
-      masked({ ...matchedNa, clinvar_plp_in_trans: "n/a", odds_ratio: "n/a", odds_ratio_ci_low: "n/a", odds_ratio_ci_high: "n/a", aou_max_subpop_ac: "99", aou_max_subpop_an: "100" }),
-    ).toMatchObject({ aou_max_subpop_ac: "suppressed", aou_max_subpop_af: "suppressed", filtered_ac: "n/a", odds_ratio: "n/a" });
-  });
-
-  it("hides an AC whose AN is hidden, since it would pin the AN down", () => {
-    // AN < 40 and AC = 38 leave only AN = 38 (an autosomal AN is even): exactly 19 participants.
-    expect(masked({ aou_max_subpop_ac: "38", aou_max_subpop_an: "38", aou_max_subpop_af: "1.000000" })).toMatchObject({
-      aou_max_subpop_ac: "suppressed",
-      aou_max_subpop_an: "<40",
-      aou_max_subpop_af: "suppressed",
+    it("gives the same row for every AC the hiding could stand for, so which rule fired tells nothing", () => {
+      // 480 heterozygotes of 500 called, cohort-wide AC 499: 19 alternate alleles outside. 481 would
+      // instead leave 19 called without the variant; both now read the same.
+      const heterozygotes = (het: string) =>
+        maskSmallCounts(HEADER, row({ n_het: het, filtered_ac: het, n_homalt: "0", clinvar_plp_in_trans: "0" }), cohort("499", "2000"));
+      expect(heterozygotes("480")).toEqual(heterozygotes("481"));
     });
-    // The matched pair too, even with no genotype counts to hide AC through.
-    expect(
-      masked({ filtered_ac: "38", filtered_an: "38", n_homalt: "n/a", n_het: "n/a", clinvar_plp_in_trans: "n/a" }),
-    ).toMatchObject({ filtered_ac: "suppressed", filtered_an: "<40", filtered_af: "suppressed", odds_ratio: "suppressed" });
-    // A zero AC bounds nothing, so it stays.
-    expect(masked({ aou_max_subpop_ac: "0", aou_max_subpop_an: "30" }).aou_max_subpop_ac).toBe("0");
   });
 
-  it("hides the matched AC when the cohort-wide AC leaves 1 to 19 alternate alleles outside the group", () => {
-    // 100 − 95 = 5 unmatched alternate alleles, though every exported figure is over 20.
-    const known = { [COHORT_WIDE.ac]: "100", [COHORT_WIDE.an]: "24000" };
-    expect(
-      masked({ filtered_ac: "95", filtered_an: "1000", n_homalt: "0", n_het: "95", clinvar_plp_in_trans: "0" }, known),
-    ).toMatchObject({
-      filtered_ac: "suppressed",
-      n_het: "suppressed",
-      n_homalt: "0",
-      filtered_an: "1000",
-      filtered_af: "suppressed",
-      odds_ratio: "suppressed",
-      odds_ratio_ci_low: "suppressed",
-      odds_ratio_ci_high: "suppressed",
+  describe("readerCanPin: a small AC is suppressed where the shown counts leave it one value", () => {
+    // 19 heterozygotes of 1800 alleles. Outside the group: 200 alleles, and cohort AC − AC of them
+    // alternate, so AC is at least cohort AC − 200.
+    const nineteen = { filtered_ac: "19", n_het: "19", n_homalt: "0", clinvar_plp_in_trans: "0", filtered_an: "1800" };
+
+    it("suppresses it when only one AC fits", () => {
+      // AC ≥ 219 − 200 = 19: "<20" could only be 19.
+      expect(masked(nineteen, cohort("219", "2000")).filtered_ac).toBe("suppressed");
+      // AC ≥ 18: 18 or 19, so "<20" stands.
+      expect(masked(nineteen, cohort("218", "2000")).filtered_ac).toBe("<20");
     });
-    // 19 is still hidden; 20, or 0 (every carrier allele in the group), is allowed.
-    const ac = (cohortAc: string) =>
-      masked({ filtered_ac: "95", n_homalt: "0", n_het: "95" }, { [COHORT_WIDE.ac]: cohortAc }).filtered_ac;
-    expect(ac("114")).toBe("suppressed");
-    expect(ac("115")).toBe("95");
-    expect(ac("95")).toBe("95");
-  });
 
-  it("hides the matched AC when the cohort-wide counts leave 1 to 19 reference alleles outside the group", () => {
-    // 300 homozygotes and 201 heterozygotes: AC 801 of 1800. Outside, (2000 − 1800) − (1000 − 801)
-    // = 1 reference allele: exactly one heterozygote, though every exported figure is over 20.
-    const reviewerRow = { filtered_ac: "801", filtered_an: "1800", n_homalt: "300", n_het: "201", clinvar_plp_in_trans: "25" };
-    expect(masked(reviewerRow, { [COHORT_WIDE.ac]: "1000", [COHORT_WIDE.an]: "2000" })).toMatchObject({
-      filtered_ac: "suppressed",
-      n_homalt: "suppressed",
-      n_het: "suppressed",
-      clinvar_plp_in_trans: "suppressed",
-      filtered_af: "suppressed",
-      odds_ratio: "suppressed",
-      // The matched AN says nothing about it once the AC is gone.
-      filtered_an: "1800",
+    it("suppresses it when a count it can't change is small", () => {
+      // (1030 − 1000) / 2 = 15 participants outside, whatever the AC.
+      expect(masked({ ...nineteen, filtered_an: "1000" }, cohort("100", "1030")).filtered_ac).toBe("suppressed");
     });
-    // 19 is still hidden; 20, or 0 (everyone outside has two copies), is allowed.
-    const outside = (cohortAc: string) => masked(reviewerRow, { [COHORT_WIDE.ac]: cohortAc, [COHORT_WIDE.an]: "2000" }).filtered_ac;
-    expect(outside("982")).toBe("suppressed");
-    expect(outside("981")).toBe("801");
-    expect(outside("1001")).toBe("801");
   });
 
-  it("hides the matched AN when the cohort-wide AN leaves 1 to 19 participants called outside the group", () => {
-    const an = (cohortAn: string) => masked({}, { [COHORT_WIDE.an]: cohortAn });
-    // (1036 − 1000) / 2 = 18 participants; the AF and odds ratio computed from AN go too.
-    expect(an("1036")).toMatchObject({ filtered_an: "suppressed", filtered_af: "suppressed", odds_ratio: "suppressed" });
-    // 1 allele (a man on chrX) counts as a person; 40 alleles is 20, which is allowed.
-    expect(an("1001").filtered_an).toBe("suppressed");
-    expect(an("1040").filtered_an).toBe("1000");
-  });
-
-  it("hides the odds ratio when the cohort-wide AC it's computed from is 1 to 19, which isn't public", () => {
-    const cohortWide = (ac: string) => ({ [COHORT_WIDE.ac]: ac, [COHORT_WIDE.an]: "24000" });
-    const oddsRatio = (result: Record<string, string>) => [result.odds_ratio, result.odds_ratio_ci_low, result.odds_ratio_ci_high];
+  describe("cohort-wide counts", () => {
     const noCarriers = { filtered_ac: "0", n_het: "0", n_homalt: "0", clinvar_plp_in_trans: "0", filtered_af: "0.0000" };
-    const smallAc = { filtered_ac: "3", n_het: "3", n_homalt: "0", clinvar_plp_in_trans: "0" };
+    const oddsRatio = (result: Record<string, string>) => pick(result, ["odds_ratio", "odds_ratio_ci_low", "odds_ratio_ci_high"]);
 
-    // No matched carriers: the interval's upper end differs for every cohort-wide AC, so it would
-    // give a hidden one back. The matched figures themselves say nothing about it, and stay.
-    const none = masked(noCarriers, cohortWide("5"));
-    expect(oddsRatio(none)).toEqual(["suppressed", "suppressed", "suppressed"]);
-    expect(none).toMatchObject({ filtered_ac: "0", filtered_af: "0.0000" });
-    // A small matched AC gets no range either, though its AF bound doesn't use the cohort-wide AC.
-    const small = masked(smallAc, cohortWide("19"));
-    expect(oddsRatio(small)).toEqual(["suppressed", "suppressed", "suppressed"]);
-    expect(small.filtered_af).toBe("<0.0200");
+    it("hides the odds ratio unless the cohort-wide counts it's computed from are public", () => {
+      // A cohort-wide AC of 1 to 19 isn't public, and even with no matched carriers the interval
+      // would give it back. Without the counts, the masker can't tell, so it hides it too.
+      expect(oddsRatio(masked(noCarriers, cohort("5", "24000")))).toEqual(Array(3).fill("suppressed"));
+      expect(oddsRatio(masked(noCarriers, {}))).toEqual(Array(3).fill("suppressed"));
+      expect(masked(noCarriers, cohort("5", "24000"))).toMatchObject({ filtered_ac: "0", filtered_af: "0.0000" });
+      // 0 and 20 are public.
+      expect(oddsRatio(masked(noCarriers, cohort("0", "24000")))).toEqual(["4.381", "2.718", "7.007"]);
+      expect(oddsRatio(masked({ filtered_ac: "3", n_het: "3", n_homalt: "0", clinvar_plp_in_trans: "0" }, cohort("20", "24000")))).toEqual(
+        Array(3).fill(expect.stringMatching(/^\[/)),
+      );
+    });
 
-    // 20 is public, and so is 0: the figures computed from them stay.
-    expect(oddsRatio(masked(smallAc, cohortWide("20")))).toEqual([
-      expect.stringMatching(/^\[/),
-      expect.stringMatching(/^\[/),
-      expect.stringMatching(/^\[/),
-    ]);
-    expect(oddsRatio(masked(noCarriers, cohortWide("0")))).toEqual(["4.381", "2.718", "7.007"]);
-  });
-
-  it("checks against cohort-wide counts without writing them out", () => {
-    const values = maskSmallCounts(HEADER, row(), { [COHORT_WIDE.ac]: "5000", [COHORT_WIDE.an]: "24000" });
-    expect(values).toEqual(row());
-    expect(values).not.toContain("5000");
-  });
-
-  it("keeps a zero in a linked group showing", () => {
-    expect(masked({ n_homalt: "0", n_het: "7", filtered_ac: "7" })).toMatchObject({
-      n_homalt: "0",
-      n_het: "<20",
-      filtered_ac: "<20",
+    it("checks against them without writing them out", () => {
+      const values = maskSmallCounts(HEADER, row(), COHORT);
+      expect(values).not.toContain("5000");
+      expect(values).not.toContain("48000");
     });
   });
 
-  it("hides a count it can't read as a whole number, rather than letting it through", () => {
-    for (const malformed of ["3.0", " 3", "-3", "1,234", "", "null"]) {
-      expect(masked({ n_het: malformed }), malformed).toMatchObject({
-        n_het: "suppressed",
-        // Hidden like any other count: the linked counts and the figures computed from them go too.
-        filtered_ac: "suppressed",
-        n_homalt: "suppressed",
-        filtered_af: "suppressed",
-      });
+  describe("plumbing", () => {
+    it("suppresses a block with a count it can't read as a whole number, rather than letting it through", () => {
+      for (const malformed of ["3.0", " 3", "-3", "1,234", "", "null"]) {
+        expect(pick(masked({ n_het: malformed }), MATCHED_COLUMNS), malformed).toEqual(Array(9).fill("suppressed"));
+      }
+      const subpop = masked({ aou_max_subpop_an: "2,000" });
+      expect(pick(subpop, SUBPOP_COLUMNS)).toEqual(Array(3).fill("suppressed"));
+      expect(subpop.filtered_ac).toBe("102");
+    });
+
+    it("leaves a block of n/a alone, and an in-trans count of n/a on its own", () => {
+      const noFilter = Object.fromEntries(MATCHED_COLUMNS.map((column) => [column, "n/a"]));
+      expect(pick(masked(noFilter), MATCHED_COLUMNS)).toEqual(Array(9).fill("n/a"));
+      expect(masked({ clinvar_plp_in_trans: "n/a" })).toMatchObject({ clinvar_plp_in_trans: "n/a", n_het: "60", filtered_ac: "102" });
+      expect(masked({ ...noFilter, aou_max_subpop_ac: "3" }).aou_max_subpop_ac).toBe("<20");
+    });
+
+    it("lists every column it masks", () => {
+      expect([...MASKED_COLUMNS].sort()).toEqual([...MATCHED_COLUMNS, ...SUBPOP_COLUMNS].sort());
+    });
+
+    it("refuses a row that doesn't match the header", () => {
+      expect(() => maskSmallCounts(HEADER, ["1-1-A-G"])).toThrow(`1 cells for ${HEADER.length} columns`);
+    });
+  });
+
+  describe("no reader can work out a small count", () => {
+    // Plays every reader at once: for a small public cohort, tries every matched (or subpopulation)
+    // genotype table that fits it, masks each, and groups the tables by the row they give. Within a
+    // group a reader can't tell the tables apart, so a count that's the same, and small, across a
+    // whole group is one they could work out. The anchors are written out here again, on purpose.
+    const small = (n: number, limit = 20) => n >= 1 && n < limit;
+
+    function pinned(groups: Map<string, number[][]>, counts: (table: number[]) => [string, number, number?][]) {
+      const found: string[] = [];
+      for (const [shown, tables] of groups) {
+        const byName = new Map<string, { values: Set<number>; limit: number }>();
+        for (const table of tables) {
+          for (const [name, value, limit = 20] of counts(table)) {
+            const entry = byName.get(name) ?? { values: new Set<number>(), limit };
+            entry.values.add(value);
+            byName.set(name, entry);
+          }
+        }
+        for (const [name, { values, limit }] of byName) {
+          const [value] = values;
+          if (values.size === 1 && small(value, limit)) found.push(`${name} = ${value} from ${shown}`);
+        }
+      }
+      return found;
     }
-    expect(masked({ aou_max_subpop_an: "2,000" })).toMatchObject({ aou_max_subpop_an: "suppressed", aou_max_subpop_af: "suppressed" });
-  });
 
-  it("leaves n/a and non-count columns alone", () => {
-    expect(masked({ filtered_ac: "n/a", filtered_an: "n/a", filtered_af: "n/a", n_homalt: "n/a", n_het: "n/a", odds_ratio: "n/a" }))
-      .toMatchObject({ filtered_ac: "n/a", filtered_af: "n/a", odds_ratio: "n/a", clinvar_stars: "1" });
-  });
+    it("from the matched block", () => {
+      // Small enough to try every table, big enough to reach each limit: AN 40, AC 20, and 20 left over.
+      const cohortAn = 64;
+      const found: string[] = [];
+      for (const cohortAc of [0, 20, 21, 22, 40, 43, 44, 63, 64]) {
+        const groups = new Map<string, number[][]>();
+        for (let an = 0; an <= cohortAn; an++) {
+          for (let hom = 0; 2 * hom <= an; hom++) {
+            for (let het = 0; 2 * hom + het <= an && hom + het <= Math.ceil(an / 2); het++) {
+              const ac = 2 * hom + het;
+              if (ac > cohortAc || cohortAc - ac > cohortAn - an) continue;
+              const cells = { filtered_ac: String(ac), filtered_an: String(an), filtered_af: an ? (ac / an).toFixed(4) : "n/a", n_homalt: String(hom), n_het: String(het), clinvar_plp_in_trans: "n/a", odds_ratio: "n/a", odds_ratio_ci_low: "n/a", odds_ratio_ci_high: "n/a" };
+              const shown = pick(masked(cells, cohort(String(cohortAc), String(cohortAn))), MATCHED_COLUMNS).join("|");
+              groups.set(shown, [...(groups.get(shown) ?? []), [ac, an, hom, het]]);
+            }
+          }
+        }
+        found.push(
+          ...pinned(groups, ([ac, an, hom, het]) => [
+            ["AC", ac],
+            ["AN", an, 40],
+            ["homozygotes", hom],
+            ["heterozygotes", het],
+            ["called without", an / 2 - hom - het],
+            ["alternate outside", cohortAc - ac],
+            ["reference outside", cohortAn - an - (cohortAc - ac)],
+            ["called outside", Math.ceil((cohortAn - an) / 2)],
+          ]).map((pin) => `cohort ${cohortAc}/${cohortAn}: ${pin}`),
+        );
+      }
+      expect(found).toEqual([]);
+    });
 
-  it("lists every column its rules use, and none of the cohort-wide counts it never writes", () => {
-    expect([...MASKED_COLUMNS].sort()).toEqual(
-      [
-        "aou_max_subpop_ac",
-        "aou_max_subpop_af",
-        "aou_max_subpop_an",
-        "clinvar_plp_in_trans",
-        "filtered_ac",
-        "filtered_af",
-        "filtered_an",
-        "n_het",
-        "n_homalt",
-        "odds_ratio",
-        "odds_ratio_ci_high",
-        "odds_ratio_ci_low",
-      ].sort(),
-    );
-  });
+    it("from the in-trans split, with the rest of the block fixed", () => {
+      const found: string[] = [];
+      for (const an of [40, 42, 60, 120]) {
+        const groups = new Map<string, number[][]>();
+        for (let het = 0; het <= an / 2; het++) {
+          for (let inTrans = 0; inTrans <= het; inTrans++) {
+            const cells = { filtered_ac: String(het), filtered_an: String(an), n_homalt: "0", n_het: String(het), clinvar_plp_in_trans: String(inTrans) };
+            const shown = pick(masked(cells), MATCHED_COLUMNS).join("|");
+            groups.set(shown, [...(groups.get(shown) ?? []), [het, inTrans]]);
+          }
+        }
+        found.push(...pinned(groups, ([het, inTrans]) => [["heterozygotes", het], ["in trans", inTrans], ["without", het - inTrans]]).map((pin) => `AN ${an}: ${pin}`));
+      }
+      expect(found).toEqual([]);
+    });
 
-  it("refuses a row that doesn't match the header", () => {
-    expect(() => maskSmallCounts(HEADER, ["1-1-A-G"])).toThrow(`1 cells for ${HEADER.length} columns`);
+    it("from the max subpopulation", () => {
+      const cohortAn = 120;
+      const found: string[] = [];
+      for (const cohortAc of [0, 20, 21, 30, 60, 99, 100, 119, 120]) {
+        const groups = new Map<string, number[][]>();
+        for (let an = 0; an <= cohortAn; an++) {
+          for (let ac = 0; ac <= an; ac++) {
+            if (ac > cohortAc || cohortAc - ac > cohortAn - an) continue;
+            const cells = { aou_max_subpop_ac: String(ac), aou_max_subpop_an: String(an), aou_max_subpop_af: an ? (ac / an).toFixed(6) : "n/a" };
+            const shown = pick(masked(cells, cohort(String(cohortAc), String(cohortAn))), SUBPOP_COLUMNS).join("|");
+            groups.set(shown, [...(groups.get(shown) ?? []), [ac, an]]);
+          }
+        }
+        found.push(
+          ...pinned(groups, ([ac, an]) => [
+            ["AC", ac],
+            ["AN", an, 40],
+            ["reference", an - ac],
+            ["alternate outside", cohortAc - ac],
+            ["reference outside", cohortAn - an - (cohortAc - ac)],
+            ["called outside", Math.ceil((cohortAn - an) / 2)],
+          ]).map((pin) => `cohort ${cohortAc}/${cohortAn}: ${pin}`),
+        );
+      }
+      expect(found).toEqual([]);
+    });
   });
 });
