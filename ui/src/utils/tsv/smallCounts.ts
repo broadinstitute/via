@@ -11,7 +11,8 @@
 // maskSmallCounts works in five steps; the numbers match the comments in the code.
 //
 // 1. Small counts are shown as "<20", or "<40" for allele numbers (every participant contributes
-//    two alleles, so an AN under 40 is 19 or fewer people).
+//    two alleles, so an AN under 40 is 19 or fewer people). A count that isn't a plain whole number
+//    or "n/a" is shown as "suppressed": it can't be checked, so it isn't trusted.
 //
 // Steps 2–4 hide counts that are large but would give a hidden one away. They're shown as
 // "suppressed", and they repeat until nothing new is hidden, since each can set the others off.
@@ -201,8 +202,12 @@ export function maskSmallCounts(
 
   // 1. Small counts.
   for (const [column, limit] of Object.entries(COUNT_LIMITS)) {
+    const cell = cells.get(column);
     const count = exact(column);
-    if (count && count < limit) cells.set(column, `<${limit}`);
+    // Fail closed: a count in any other form ("3.0", "1,234", "null") can't be checked against the
+    // limit, so it's hidden rather than let through if the export's formatting ever changes.
+    if (cell !== undefined && cell !== NOT_APPLICABLE && count === null) cells.set(column, SUPPRESSED);
+    else if (count && count < limit) cells.set(column, `<${limit}`);
   }
 
   // 2–4, until a pass hides nothing new.

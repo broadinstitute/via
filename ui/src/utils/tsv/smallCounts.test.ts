@@ -321,6 +321,19 @@ describe("maskSmallCounts", () => {
     });
   });
 
+  it("hides a count it can't read as a whole number, rather than letting it through", () => {
+    for (const malformed of ["3.0", " 3", "-3", "1,234", "", "null"]) {
+      expect(masked({ n_het: malformed }), malformed).toMatchObject({
+        n_het: "suppressed",
+        // Hidden like any other count: the linked counts and the figures computed from them go too.
+        filtered_ac: "suppressed",
+        n_homalt: "suppressed",
+        filtered_af: "suppressed",
+      });
+    }
+    expect(masked({ aou_max_subpop_an: "2,000" })).toMatchObject({ aou_max_subpop_an: "suppressed", aou_max_subpop_af: "suppressed" });
+  });
+
   it("leaves n/a and non-count columns alone", () => {
     expect(masked({ filtered_ac: "n/a", filtered_an: "n/a", filtered_af: "n/a", n_homalt: "n/a", n_het: "n/a", odds_ratio: "n/a" }))
       .toMatchObject({ filtered_ac: "n/a", filtered_af: "n/a", odds_ratio: "n/a", clinvar_stars: "1" });
