@@ -127,9 +127,10 @@ const MATCHED_ANCHORS: readonly Anchor<MatchedCounts>[] = [
   { name: "matched allele number", limit: ALLELE_NUMBER_LIMIT, count: (c) => c.an },
   { name: "homozygotes", limit: LIMIT, count: (c) => c.hom },
   { name: "heterozygotes", limit: LIMIT, count: (c) => c.het },
-  // On chrX, where men carry one allele, AN / 2 overstates the participants called, so this errs
-  // towards hiding. Half a person (an odd AN) isn't a count of 1 or more.
-  { name: "called participants without the variant", limit: LIMIT, count: (c) => c.an / 2 - c.hom - c.het },
+  // The alleles left once the carriers' are counted belong to participants without the variant,
+  // one allele each for men on chrX, two otherwise: at least half as many people, rounded up. An
+  // odd leftover is still a person: AN 81 beside 40 carriers leaves 1 allele, exactly one man.
+  { name: "called participants without the variant", limit: LIMIT, count: (c) => Math.ceil(c.an / 2 - c.hom - c.het) },
   { name: "heterozygotes with a P/LP variant in trans", limit: LIMIT, count: (c) => c.inTrans },
   { name: "heterozygotes without one", limit: LIMIT, count: (c) => (c.inTrans === null ? null : c.het - c.inTrans) },
   ...outsideAnchors<MatchedCounts>("matched group"),

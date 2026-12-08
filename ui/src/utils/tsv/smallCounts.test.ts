@@ -195,6 +195,20 @@ describe("maskSmallCounts", () => {
       expect(masked(nineteen, cohort("218", "2000")).filtered_ac).toBe("<20");
     });
 
+    it("counts an odd allele left over on chrX as a participant without the variant", () => {
+      // 20 homozygotes and 20 heterozygotes hold 80 of 81 alleles: the last is exactly one man.
+      const chrX = (an: string, hom: string, het: string) =>
+        pick(
+          masked({ filtered_an: an, n_homalt: hom, n_het: het, filtered_ac: String(2 * +hom + +het), clinvar_plp_in_trans: "0" }, cohort("100", "1000")),
+          MATCHED_COLUMNS,
+        );
+      expect(chrX("81", "20", "20")).toEqual(Array(9).fill("suppressed"));
+      // 20 heterozygotes in AN 41: the same, one allele over.
+      expect(chrX("41", "0", "20")).toEqual(Array(9).fill("suppressed"));
+      // 39 alleles over is at least 20 people, which is allowed.
+      expect(chrX("119", "20", "20")[1]).toBe("119");
+    });
+
     it("checks the public cohort-wide AN on its own when the cohort-wide AC is hidden", () => {
       // Cohort-wide AC 5 isn't public, but AN 1000 is: (1000 − 990) / 2 = 5 participants called outside.
       const noCarriers = { filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0", filtered_af: "0.0000" };
@@ -301,15 +315,13 @@ describe("maskSmallCounts", () => {
       return found;
     }
 
-    it("from the matched block", () => {
-      // Small enough to try every table, big enough to reach each limit: AN 40, AC 20, and 20 left over.
-      const cohortAn = 64;
+    /** Pins a reader could find in the matched block, for each cohort-wide context. */
+    function matchedPins(contexts: { cohortAc: number; cohortAn: number; maxAn: number }[]) {
       const found: string[] = [];
-      // 5 and 19 aren't public: there, the reader knows only the cohort-wide AN.
-      for (const cohortAc of [0, 5, 19, 20, 21, 22, 40, 43, 44, 63, 64]) {
+      for (const { cohortAc, cohortAn, maxAn } of contexts) {
         const acPublic = cohortAc === 0 || cohortAc >= 20;
         const groups = new Map<string, number[][]>();
-        for (let an = 0; an <= cohortAn; an++) {
+        for (let an = 0; an <= maxAn; an++) {
           for (let hom = 0; 2 * hom <= an; hom++) {
             for (let het = 0; 2 * hom + het <= an && hom + het <= Math.ceil(an / 2); het++) {
               const ac = 2 * hom + het;
@@ -326,13 +338,25 @@ describe("maskSmallCounts", () => {
             ["AN", an, 40],
             ["homozygotes", hom],
             ["heterozygotes", het],
-            ["called without", an / 2 - hom - het],
+            ["called without", Math.ceil(an / 2 - hom - het)],
             ...(acPublic ? ([["alternate outside", cohortAc - ac], ["reference outside", cohortAn - an - (cohortAc - ac)]] as [string, number][]) : []),
             ["called outside", Math.ceil((cohortAn - an) / 2)],
           ]).map((pin) => `cohort ${cohortAc}/${cohortAn}: ${pin}`),
         );
       }
-      expect(found).toEqual([]);
+      return found;
+    }
+
+    it("from the matched block", () => {
+      // A small cohort reaches each limit: AN 40, AC 20, and 20 left over. 5 and 19 aren't public:
+      // there, the reader knows only the cohort-wide AN.
+      expect(matchedPins([0, 5, 19, 20, 21, 22, 40, 43, 44, 63, 64].map((cohortAc) => ({ cohortAc, cohortAn: 64, maxAn: 64 })))).toEqual([]);
+    });
+
+    it("from inside the matched block, odd chrX ANs included", () => {
+      // In the small cohort, most groups of AN 26 or more leave under 20 people outside and are hidden
+      // for that. A bigger one, with its AC hidden so only its AN counts, reaches what's inside the group.
+      expect(matchedPins([{ cohortAc: 5, cohortAn: 130, maxAn: 90 }])).toEqual([]);
     });
 
     it("from the in-trans split, with the rest of the block fixed", () => {
