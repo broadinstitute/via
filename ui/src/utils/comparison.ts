@@ -13,7 +13,7 @@ import type {
   GnomadSubpopCode,
   SubpopCode,
 } from "../types/results";
-import { computeEnrichment, type Enrichment } from "./statistics";
+import { computeComparison, computeEnrichment, type Comparison, type Enrichment } from "./statistics";
 import { AOU_SUBPOP_CODES } from "./subpopulations";
 
 /**
@@ -58,7 +58,16 @@ export interface ComparisonRow {
   enrichment: Enrichment | null;
 }
 
-/** One variant's matched-vs-rest comparison, or null when it's unannotated or either side lacks counts. */
+/**
+ * One variant's matched-vs-rest comparison without the Fisher p-value, which the table doesn't
+ * show and which is the costly part. Null when it's unannotated or either side lacks counts.
+ */
+export function summarizeVariant(cohort: CohortVariantRow, matched: FilteredVariantWithStats | null): Comparison | null {
+  if (!cohort.annotated || !matched || cohort.aouAllAc === null || cohort.aouAllAn === null) return null;
+  return computeComparison(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn);
+}
+
+/** summarizeVariant with the p-value and ancestry adjustment Review shows. */
 export function compareVariant(
   cohort: CohortVariantRow,
   matched: FilteredVariantWithStats | null,

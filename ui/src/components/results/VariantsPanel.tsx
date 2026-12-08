@@ -11,10 +11,10 @@ import colors, { alpha, sourceTints } from "../../libs/colors";
 import { useHoveredKey } from "../../libs/hooks";
 import * as Style from "../../libs/style";
 import type { ClinVarSignificance, CohortVariantRow, FilteredVariantRow } from "../../types/results";
-import { compareVariant, mergeVariantRows, type MergedVariantRow } from "../../utils/comparison";
+import { mergeVariantRows, summarizeVariant, type MergedVariantRow } from "../../utils/comparison";
 import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
 import { exactAf, formatAcAn, formatAf, formatInt, formatInterval, formatSig } from "../../utils/format";
-import type { Enrichment } from "../../utils/statistics";
+import type { Comparison } from "../../utils/statistics";
 import { describeAlternatives } from "../../utils/phenotypes";
 import { isParseableVariant } from "../../utils/variants";
 import { buildVariantsTsv } from "../../utils/tsv/variantsTsv";
@@ -614,14 +614,14 @@ function FrequencyCell({ af, ac, an }: { af: number; ac: number; an: number }) {
  * glance down the column reads like Review's rail. The verdict and the 95% interval are in the
  * app's tooltip rather than a native title, which the browser holds back for a second.
  */
-function OddsRatioCell({ enrichment }: { enrichment: Enrichment | null }) {
+function OddsRatioCell({ enrichment }: { enrichment: Comparison | null }) {
   if (!enrichment) return <NotAvailable />;
   // As Review: with no carriers on either side the ratio is undetermined.
   if (!enrichment.ci && enrichment.matchedAc === 0) return <span style={{ color: colors.textMuted }}>—</span>;
   return <OddsRatioValue enrichment={enrichment} />;
 }
 
-function OddsRatioValue({ enrichment }: { enrichment: Enrichment }) {
+function OddsRatioValue({ enrichment }: { enrichment: Comparison }) {
   const ref = useRef<HTMLSpanElement>(null);
   const tone = verdictTone(enrichment);
   const decisive = enrichment.verdict === "enriched" || enrichment.verdict === "depleted";
@@ -714,7 +714,7 @@ export default function VariantsPanel({
 }: VariantsPanelProps) {
   const rows = useMemo(() => mergeVariantRows(cohortVariants, filteredVariants), [cohortVariants, filteredVariants]);
   const enrichments = useMemo(
-    () => new Map(rows.map((row) => [row.variant, compareVariant(row.cohort, row.matched)])),
+    () => new Map(rows.map((row) => [row.variant, summarizeVariant(row.cohort, row.matched)])),
     [rows],
   );
   const [expandedVariants, setExpandedVariants] = useState<Set<string>>(new Set());
