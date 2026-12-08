@@ -356,6 +356,21 @@ components:
         url:
           type: string
           nullable: true
+        dependsOn:
+          type: string
+          enum: [vat, cdr]
+          nullable: true
+          description: >-
+            Which deployment setting decides the source's version: the VAT
+            table or the CDR. Absent for a source that ships inside VIA.
+          example: "vat"
+        dependsOnValue:
+          type: string
+          nullable: true
+          description: >-
+            The VAT table id or CDR dataset this deployment is using, per
+            dependsOn, whether or not the source has a version for it.
+          example: "v3"
     SearchResultsResponse:
       type: object
       required:
@@ -739,6 +754,20 @@ components:
             or "LC" (low confidence). Null means either "not scored by
             LOFTEE" (when annotated) or n/a (when not annotated).
           enum: [HC, LC]
+        plofFilters:
+          type: array
+          items:
+            type: string
+          description: >-
+            LOFTEE's filter codes (e.g. END_TRUNC, INCOMPLETE_CDS): why a call
+            is low confidence. Empty when plof is null.
+        plofFlags:
+          type: array
+          items:
+            type: string
+          description: >-
+            LOFTEE's flag codes (e.g. SINGLE_EXON, PHYLOCSF_WEAK): caveats that
+            don't change the call. Empty when plof is null.
     FilteredVariant:
       type: object
       required:

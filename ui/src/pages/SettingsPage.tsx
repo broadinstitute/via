@@ -40,15 +40,18 @@ const COLUMN_WIDTH = { column: 860, wide: 1240 } as const;
 
 interface SettingsPageProps {
   title: string;
+  /** A bar across the top of the page, between the top bar and the title. */
+  banner?: ReactNode;
   width?: keyof typeof COLUMN_WIDTH;
   children: ReactNode;
 }
 
-export default function SettingsPage({ title, width = "column", children }: SettingsPageProps) {
+export default function SettingsPage({ title, banner, width = "column", children }: SettingsPageProps) {
   const userEmail = useUserEmail();
   return (
     <div style={styles.page}>
       <TopBar userEmail={userEmail} />
+      {banner}
       <main style={{ ...styles.main, maxWidth: COLUMN_WIDTH[width] + 40 }}>
         <h1 style={styles.title}>{title}</h1>
         <section style={styles.panel} aria-label={title}>

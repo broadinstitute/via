@@ -40,6 +40,8 @@ interface RawCohortVariant {
   clinvarLastUpdated: string | null;
   spliceAi: number | null;
   plof: "HC" | "LC" | null;
+  plofFilters: string[];
+  plofFlags: string[];
 }
 
 interface RawFilteredVariant {
@@ -112,6 +114,8 @@ function toCohortVariantRow(raw: RawCohortVariant): CohortVariantRow {
     clinvarLastUpdated: raw.clinvarLastUpdated,
     spliceAi: raw.spliceAi!,
     plof: raw.plof,
+    plofFilters: raw.plofFilters,
+    plofFlags: raw.plofFlags,
   };
 }
 

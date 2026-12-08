@@ -33,6 +33,8 @@ function makeVariant(overrides: Partial<AnnotatedCohortVariant> = {}): Annotated
     clinvarLastUpdated: "2024-02-14",
     spliceAi: 0.12,
     plof: "HC",
+    plofFilters: [],
+    plofFlags: [],
     ...overrides,
   };
 }

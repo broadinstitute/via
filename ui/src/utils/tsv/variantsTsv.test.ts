@@ -35,6 +35,8 @@ const IN_AOU_ONLY: AnnotatedCohortVariant = {
   clinvarLastUpdated: null,
   spliceAi: 0.042,
   plof: null,
+  plofFilters: [],
+  plofFlags: [],
 };
 
 // Two heterozygotes among 98 matched alleles.

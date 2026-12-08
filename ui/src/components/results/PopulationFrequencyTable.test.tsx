@@ -46,6 +46,8 @@ function makeVariant(overrides: Partial<AnnotatedCohortVariant> = {}): Annotated
     clinvarLastUpdated: null,
     spliceAi: null,
     plof: null,
+    plofFilters: [],
+    plofFlags: [],
     ...overrides,
   } as AnnotatedCohortVariant;
 }

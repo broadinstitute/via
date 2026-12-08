@@ -53,7 +53,7 @@ public class VatLookupService {
              clinvar_classification, clinvar_phenotype, clinvar_last_updated, clinvar_rcv_num_stars,
              splice_ai_acceptor_gain_score, splice_ai_acceptor_loss_score,
              splice_ai_donor_gain_score, splice_ai_donor_loss_score,
-             LoF
+             LoF, LoF_filter, LoF_flags
       FROM %s
       """;
 
@@ -139,6 +139,8 @@ public class VatLookupService {
             .findFirst()
             .orElse(null);
 
+    CohortVariant.PlofEnum plof = plof(string(row, "LoF"));
+
     String aouSubpop = string(row, "gvs_max_subpop");
     String gnomadSubpop = string(row, "gnomad_max_subpop");
 
@@ -205,7 +207,9 @@ public class VatLookupService {
         .clinvarConditions(stringList(row, "clinvar_phenotype"))
         .clinvarLastUpdated(clinvarLastUpdated == null ? null : LocalDate.parse(clinvarLastUpdated))
         .spliceAi(bigDecimal(spliceAi))
-        .plof(plof(string(row, "LoF")));
+        .plof(plof)
+        .plofFilters(plof == null ? List.of() : stringList(row, "LoF_filter"))
+        .plofFlags(plof == null ? List.of() : stringList(row, "LoF_flags"));
   }
 
   private static List<PopulationFrequency> populationFrequencies(
