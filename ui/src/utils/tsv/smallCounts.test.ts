@@ -307,6 +307,31 @@ describe("maskSmallCounts", () => {
     expect(an("1040").filtered_an).toBe("1000");
   });
 
+  it("hides the odds ratio when the cohort-wide AC it's computed from is 1 to 19, which isn't public", () => {
+    const cohortWide = (ac: string) => ({ [COHORT_WIDE.ac]: ac, [COHORT_WIDE.an]: "24000" });
+    const oddsRatio = (result: Record<string, string>) => [result.odds_ratio, result.odds_ratio_ci_low, result.odds_ratio_ci_high];
+    const noCarriers = { filtered_ac: "0", n_het: "0", n_homalt: "0", clinvar_plp_in_trans: "0", filtered_af: "0.0000" };
+    const smallAc = { filtered_ac: "3", n_het: "3", n_homalt: "0", clinvar_plp_in_trans: "0" };
+
+    // No matched carriers: the interval's upper end differs for every cohort-wide AC, so it would
+    // give a hidden one back. The matched figures themselves say nothing about it, and stay.
+    const none = masked(noCarriers, cohortWide("5"));
+    expect(oddsRatio(none)).toEqual(["suppressed", "suppressed", "suppressed"]);
+    expect(none).toMatchObject({ filtered_ac: "0", filtered_af: "0.0000" });
+    // A small matched AC gets no range either, though its AF bound doesn't use the cohort-wide AC.
+    const small = masked(smallAc, cohortWide("19"));
+    expect(oddsRatio(small)).toEqual(["suppressed", "suppressed", "suppressed"]);
+    expect(small.filtered_af).toBe("<0.0200");
+
+    // 20 is public, and so is 0: the figures computed from them stay.
+    expect(oddsRatio(masked(smallAc, cohortWide("20")))).toEqual([
+      expect.stringMatching(/^\[/),
+      expect.stringMatching(/^\[/),
+      expect.stringMatching(/^\[/),
+    ]);
+    expect(oddsRatio(masked(noCarriers, cohortWide("0")))).toEqual(["4.381", "2.718", "7.007"]);
+  });
+
   it("checks against cohort-wide counts without writing them out", () => {
     const values = maskSmallCounts(HEADER, row(), { [COHORT_WIDE.ac]: "5000", [COHORT_WIDE.an]: "24000" });
     expect(values).toEqual(row());

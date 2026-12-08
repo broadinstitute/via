@@ -108,8 +108,8 @@ function tsvOddsRatio(row: MergedVariantRow): [string, string, string] {
 }
 
 /**
- * The row's cohort-wide All of Us AC and AN, which the export doesn't include but anyone with access
- * can look up: the masker checks the matched figures against them (see smallCounts.ts).
+ * The row's cohort-wide All of Us AC and AN, which the export doesn't include but are public when
+ * they're 20 or more: the masker checks the matched figures against them (see smallCounts.ts).
  */
 function cohortWideCounts(row: MergedVariantRow): Record<string, string> {
   const { cohort } = row;

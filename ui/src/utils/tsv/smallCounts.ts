@@ -3,6 +3,8 @@
 // statistics can be reported that allow a participant count of 1 to 20 to be derived from other
 // reported cells or information ... This includes the use of percentages or other mathematical
 // formulas". The TSV export leaves the workspace, so its rows go through maskSmallCounts first.
+// What matters is what a reader could work out from the file and public information, not from
+// what only someone with workspace access can see.
 //
 // We've since been told a count of exactly 20 may be reported, so only 1 to 19 is hidden: every
 // "small" below means 1 to 19. A zero is never hidden: it's allowed, and bounds nothing. Only All of
@@ -23,17 +25,20 @@
 // 3. Complements (COMPLEMENTS). Some participant counts no column holds follow from ones that do,
 //    e.g. AN / 2 − homozygotes − heterozygotes is the called participants without the variant. When
 //    such a count is small, enough inputs are hidden that it can't be worked out. Two of them use
-//    cohort-wide counts that aren't in the file but anyone with access can look up, so the caller
-//    passes them in (COHORT_WIDE).
+//    the cohort-wide counts (COHORT_WIDE), which aren't in the file but are public when they're 20
+//    or more, so the caller passes them in. A smaller one isn't public, so step 1 masks it like
+//    any other count: nothing can be worked out against it, and step 5 hides what's computed from it.
 // 4. Linked counts (LINKED_COUNTS). AC = 2 × homozygotes + heterozygotes, so if one is hidden, all
 //    three are. They also share one label: "<20" (1 to 19) beside "suppressed" (20 or more) is a
 //    pair of bounds that, with the participants called, can pin a count exactly. AN = 42,
 //    homozygotes 20, heterozygotes 1 would read 21 people, ≥ 20 and 1 to 19: exactly 1.
 //
-// 5. Derived figures (DERIVED_FROM). A frequency or odds ratio computed from a hidden AC or AN
-//    would give it back (AF = AC / AN), so it's "suppressed" -- unless the only thing hidden is an
-//    AC of 1 to 19: its cell reads exactly "<20" and its AN is shown. Then, with the cohort-wide
-//    counts public, the figure is a function of AC alone, and the range those 19 values of AC span
+// 5. Derived figures (DERIVED_FROM). A frequency or odds ratio computed from a hidden count would
+//    give it back (AF = AC / AN), so it's "suppressed". That includes the odds ratio's cohort-wide
+//    counts: computed against a cohort-wide AC of 1 to 19, even a matched AC of 0 gives an interval
+//    that only one cohort-wide AC fits. The exception is when the only thing hidden is a matched AC
+//    of 1 to 19: its cell reads exactly "<20", and its AN and the cohort-wide counts are shown or
+//    public. Then the figure is a function of AC alone, and the range those 19 values of AC span
 //    says no more than "<20" does:
 //    - an AF as "<" 20 / AN (a true AF is at most 19 / AN), rounded up to the column's decimals;
 //    - the odds ratio and each end of its interval as "[low, high]", rounded outwards to four
@@ -50,7 +55,14 @@ export const MINIMUM_ALLOWED_PARTICIPANT_COUNT = 20;
 export const ALLELE_NUMBER_LIMIT = 2 * MINIMUM_ALLOWED_PARTICIPANT_COUNT;
 export const SUPPRESSED = "suppressed";
 
-/** Each All of Us count column, and the smallest value it may show; 1 up to that is hidden. */
+/**
+ * Cohort-wide All of Us counts that aren't exported but are public when they're 20 or more, so
+ * complements are worked out against them. Pass them as `known` to maskSmallCounts; they're never
+ * written out, and one under its limit is masked like an exported count.
+ */
+export const COHORT_WIDE = { ac: "aou_all_ac", an: "aou_all_an" } as const;
+
+/** Each All of Us count, and the smallest value it may show; 1 up to that is hidden. */
 const COUNT_LIMITS: Readonly<Record<string, number>> = {
   aou_max_subpop_ac: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
   aou_max_subpop_an: ALLELE_NUMBER_LIMIT,
@@ -59,6 +71,8 @@ const COUNT_LIMITS: Readonly<Record<string, number>> = {
   n_homalt: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
   n_het: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
   clinvar_plp_in_trans: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
+  [COHORT_WIDE.ac]: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
+  [COHORT_WIDE.an]: ALLELE_NUMBER_LIMIT,
 };
 
 /** Each count and the count it can't exceed: when that one is hidden, so is this one. */
@@ -67,12 +81,6 @@ const BOUNDED_BY: Readonly<Record<string, string>> = {
   filtered_ac: "filtered_an",
   clinvar_plp_in_trans: "n_het",
 };
-
-/**
- * Cohort-wide All of Us counts that aren't exported but can be looked up publicly, so complements
- * are worked out against them. Pass them as `known` to maskSmallCounts; they're never written out.
- */
-export const COHORT_WIDE = { ac: "aou_all_ac", an: "aou_all_an" } as const;
 
 /** A participant count no column holds, but which follows from the ones that do. */
 interface Complement {
@@ -130,15 +138,16 @@ const COMPLEMENTS: readonly Complement[] = [
 const LINKED_COUNTS: readonly (readonly string[])[] = [["filtered_ac", "n_het", "n_homalt"]];
 
 /**
- * Columns computed from an AC and its AN. Each odds-ratio figure is matched against the rest of
- * the cohort: with the public cohort-wide counts and the matched AN, only one matched AC gives it.
+ * Columns computed from an AC and its AN, and any other counts they're computed from. Each
+ * odds-ratio figure is matched against the rest of the cohort, so it's computed from the
+ * cohort-wide counts too: with those and the matched AN, only one matched AC gives it.
  */
-const DERIVED_FROM: Readonly<Record<string, { ac: string; an: string }>> = {
+const DERIVED_FROM: Readonly<Record<string, { ac: string; an: string; alsoFrom?: readonly string[] }>> = {
   aou_max_subpop_af: { ac: "aou_max_subpop_ac", an: "aou_max_subpop_an" },
   filtered_af: { ac: "filtered_ac", an: "filtered_an" },
-  odds_ratio: { ac: "filtered_ac", an: "filtered_an" },
-  odds_ratio_ci_low: { ac: "filtered_ac", an: "filtered_an" },
-  odds_ratio_ci_high: { ac: "filtered_ac", an: "filtered_an" },
+  odds_ratio: { ac: "filtered_ac", an: "filtered_an", alsoFrom: [COHORT_WIDE.ac, COHORT_WIDE.an] },
+  odds_ratio_ci_low: { ac: "filtered_ac", an: "filtered_an", alsoFrom: [COHORT_WIDE.ac, COHORT_WIDE.an] },
+  odds_ratio_ci_high: { ac: "filtered_ac", an: "filtered_an", alsoFrom: [COHORT_WIDE.ac, COHORT_WIDE.an] },
 };
 
 /**
@@ -151,7 +160,7 @@ export const MASKED_COLUMNS: readonly string[] = [
     ...Object.entries(BOUNDED_BY).flat(),
     ...COMPLEMENTS.flatMap(({ from, hides }) => [...from, ...hides]),
     ...LINKED_COUNTS.flat(),
-    ...Object.entries(DERIVED_FROM).flatMap(([column, { ac, an }]) => [column, ac, an]),
+    ...Object.entries(DERIVED_FROM).flatMap(([column, { ac, an, alsoFrom = [] }]) => [column, ac, an, ...alsoFrom]),
   ]),
 ].filter((column) => !(Object.values(COHORT_WIDE) as string[]).includes(column));
 
@@ -172,7 +181,7 @@ const SMALL = `<${MINIMUM_ALLOWED_PARTICIPANT_COUNT}`;
 /**
  * One TSV row with every disclosive All of Us figure hidden. `header` names the columns in the
  * same order as `values`; cells that aren't figures (e.g. "n/a") are left alone. `known` holds
- * figures a reader can get elsewhere (COHORT_WIDE): they're checked against, never written out.
+ * the cohort-wide counts (COHORT_WIDE): they're checked against, never written out.
  */
 export function maskSmallCounts(
   header: readonly string[],
@@ -239,8 +248,8 @@ export function maskSmallCounts(
     }
   }
 
-  // 5. Figures computed from a hidden count: a range if all that's hidden is a small AC, else
-  //    "suppressed". Anything but "n/a" counts as a figure, whatever its form ("0.0720", "1.2e-7",
+  // 5. Figures computed from a hidden count: a range if all that's hidden is a small matched AC,
+  //    else "suppressed". Anything but "n/a" counts as a figure, whatever its form ("0.0720", "1.2e-7",
   //    "Inf"), so no format slips past.
   let oddsRatioRanges: Record<string, string | null> | undefined;
   const range = (column: string, alleles: number): string | null => {
@@ -248,15 +257,16 @@ export function maskSmallCounts(
     if (decimals !== undefined) return `<${roundUp(MINIMUM_ALLOWED_PARTICIPANT_COUNT / alleles, decimals)}`;
     const cohortAc = exact(COHORT_WIDE.ac);
     const cohortAn = exact(COHORT_WIDE.an);
+    // Missing, or hidden for being small: either way there's no public count to compute against.
     if (cohortAc === null || cohortAn === null) return null;
     // Every odds-ratio column shares the matched AN, so the 19 enrichments are worked out once.
     oddsRatioRanges ??= oddsRatioSpans(alleles, cohortAc, cohortAn);
     return oddsRatioRanges[column];
   };
 
-  for (const [column, { ac, an }] of Object.entries(DERIVED_FROM)) {
+  for (const [column, { ac, an, alsoFrom = [] }] of Object.entries(DERIVED_FROM)) {
     const cell = cells.get(column);
-    if (cell === undefined || cell === NOT_APPLICABLE || !(isHidden(ac) || isHidden(an))) continue;
+    if (cell === undefined || cell === NOT_APPLICABLE || ![ac, an, ...alsoFrom].some(isHidden)) continue;
     const alleles = exact(an);
     const bounded = cells.get(ac) === SMALL && alleles ? range(column, alleles) : null;
     cells.set(column, bounded ?? SUPPRESSED);
