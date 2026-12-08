@@ -630,8 +630,11 @@ function OddsRatioValue({ enrichment }: { enrichment: Comparison }) {
     `${tone.word}\n${enrichment.ci ? `95% CI ${formatInterval(enrichment.ci)}` : "No confidence interval"}`,
   );
   return (
-    <span ref={ref} style={{ color: tone.ink, fontWeight: decisive ? 600 : undefined }} {...tooltip.anchorProps}>
+    <span ref={ref} tabIndex={0} style={{ color: tone.ink, fontWeight: decisive ? 600 : undefined }} {...tooltip.anchorProps}>
       {formatSig(enrichment.oddsRatio)}
+      <span style={Style.elements.visuallyHidden}>
+        {` — ${tone.word}. ${enrichment.ci ? `95% CI ${formatInterval(enrichment.ci)}` : "No confidence interval"}`}
+      </span>
       {tooltip.bubble}
     </span>
   );
