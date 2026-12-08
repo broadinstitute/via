@@ -399,7 +399,7 @@ describe("VariantsPanel", () => {
 
     /** The odds ratio's value: four cells right of the matched frequency (Hom, Het, P/LP in trans between). */
     const oddsValue = (matchedAf: string) => {
-      let cell = screen.getByText(matchedAf).closest("td")!;
+      let cell: HTMLElement = screen.getByText(matchedAf).closest("td")!;
       for (let i = 0; i < 4; i++) cell = cell.nextElementSibling as HTMLElement;
       return cell.firstElementChild as HTMLElement;
     };
