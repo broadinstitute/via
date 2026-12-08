@@ -39,9 +39,23 @@
 //     outside the group. The cohort-wide counts aren't in the file, but anyone with access can
 //     look them up, so the caller passes them in (see COHORT_WIDE). Hiding the matched AC, or AN,
 //     is enough; linking and the derived rule take the rest.
-// - A frequency or odds ratio computed from a hidden count (AF = AC / AN), also "suppressed".
+// - A frequency or odds ratio computed from a hidden count (AF = AC / AN), also "suppressed",
+//   unless it can be given as a range (below).
+//
+// Ranges. When the only thing hidden behind a frequency or odds ratio is an AC of 1 to 19 -- its
+// cell reads exactly "<20" and its AN is shown -- the figure is given as the range those 19 values
+// of AC span instead of "suppressed". With AN shown and the cohort-wide counts public, each figure
+// is a function of AC alone, so the range says only "AC is 1 to 19", which "<20" already says:
+// - an AF as "<" 20 / AN (a true AF is at most 19 / AN), rounded up to the column's decimals;
+// - the odds ratio and each end of its interval as "[low, high]" over AC = 1 to 19, rounded
+//   outwards to four significant figures.
+// Rounding is always outwards, so a printed range is never tighter than the counts allow. Any other
+// reason for hiding -- an AC "suppressed" by linking or a complement, a hidden AN -- keeps the figure
+// "suppressed": there, a range would narrow what the rules above hide.
 //
 // Only All of Us figures are masked; gnomAD's are public and stay exact.
+
+import { computeEnrichment } from "./statistics";
 
 /** The smallest participant count that may be reported exactly; 1 up to this is hidden. */
 export const PARTICIPANT_LIMIT = 20;
@@ -227,5 +241,82 @@ export function maskSmallCounts(
     if (sources.some((source) => hidden.has(source))) cells.set(column, SUPPRESSED);
   }
 
+  // 6. Ranges in place of "suppressed" where the only thing hidden is an AC of 1 to 19 (see Ranges,
+  //    above). Each figure is checked against the final labels, after linking has had its say.
+  const smallAc = (column: string) => cells.get(column) === `<${PARTICIPANT_LIMIT}`;
+  const exact = (column: string) => {
+    const cell = cells.get(column);
+    return cell !== undefined && isCount(cell) ? Number(cell) : null;
+  };
+
+  for (const { af, ac, an, decimals } of FREQUENCY_BOUNDS) {
+    const alleles = exact(an);
+    if (cells.get(af) !== SUPPRESSED || !smallAc(ac) || alleles === null || alleles <= 0) continue;
+    cells.set(af, `<${roundUp(PARTICIPANT_LIMIT / alleles, decimals)}`);
+  }
+
+  const matchedAn = exact("filtered_an");
+  const cohortAc = exact(COHORT_WIDE.ac);
+  const cohortAn = exact(COHORT_WIDE.an);
+  if (smallAc("filtered_ac") && matchedAn !== null && cohortAc !== null && cohortAn !== null) {
+    const spans = oddsRatioSpans(matchedAn, cohortAc, cohortAn);
+    for (const [column, span] of Object.entries(spans)) {
+      if (cells.get(column) === SUPPRESSED && span) cells.set(column, span);
+    }
+  }
+
   return header.map((column) => cells.get(column)!);
+}
+
+/** Frequency columns that can be bounded, the counts they're computed from, and the decimals they're written with. */
+const FREQUENCY_BOUNDS = [
+  { af: "aou_max_subpop_af", ac: "aou_max_subpop_ac", an: "aou_max_subpop_an", decimals: 6 },
+  { af: "filtered_af", ac: "filtered_ac", an: "filtered_an", decimals: 4 },
+] as const;
+
+/**
+ * `value` rounded up to `decimals` places, written with them. The tolerance only keeps float noise
+ * (0.01 × 10⁶ = 10000.000000000002) from adding a digit; the bound it rounds, 20 / AN, sits a whole
+ * 1 / AN above the largest true AF, far more than the tolerance takes off.
+ */
+function roundUp(value: number, decimals: number): string {
+  const scale = 10 ** decimals;
+  return (Math.ceil(value * scale - 1e-9) / scale).toFixed(decimals);
+}
+
+/** `value` rounded outwards to four significant figures: down for a range's low end, up for its high. */
+function roundOut(value: number, direction: "down" | "up"): string {
+  if (!Number.isFinite(value)) return "Inf";
+  if (value === 0) return "0";
+  const magnitude = 10 ** (Math.floor(Math.log10(Math.abs(value))) - 3);
+  const rounded = (direction === "down" ? Math.floor(value / magnitude) : Math.ceil(value / magnitude)) * magnitude;
+  return String(Number(rounded.toPrecision(4)));
+}
+
+/**
+ * The odds ratio and its interval's ends, each as the "[low, high]" range it takes over every
+ * matched AC of 1 to 19 the other counts allow. Null for a column no AC in that range gives a value.
+ */
+function oddsRatioSpans(matchedAn: number, cohortAc: number, cohortAn: number): Record<string, string | null> {
+  const values: Record<"odds_ratio" | "odds_ratio_ci_low" | "odds_ratio_ci_high", number[]> = {
+    odds_ratio: [],
+    odds_ratio_ci_low: [],
+    odds_ratio_ci_high: [],
+  };
+  for (let ac = 1; ac < PARTICIPANT_LIMIT; ac++) {
+    const enrichment = computeEnrichment(ac, matchedAn, cohortAc, cohortAn);
+    if (!enrichment) continue;
+    values.odds_ratio.push(enrichment.oddsRatio);
+    if (enrichment.ci) {
+      values.odds_ratio_ci_low.push(enrichment.ci[0]);
+      values.odds_ratio_ci_high.push(enrichment.ci[1]);
+    }
+  }
+  const span = (list: number[]) =>
+    list.length === 0 ? null : `[${roundOut(Math.min(...list), "down")}, ${roundOut(Math.max(...list), "up")}]`;
+  return {
+    odds_ratio: span(values.odds_ratio),
+    odds_ratio_ci_low: span(values.odds_ratio_ci_low),
+    odds_ratio_ci_high: span(values.odds_ratio_ci_high),
+  };
 }

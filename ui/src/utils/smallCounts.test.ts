@@ -73,8 +73,9 @@ describe("maskSmallCounts", () => {
     expect(masked({ aou_max_subpop_an: "40" }).aou_max_subpop_an).toBe("40");
   });
 
-  it("hides an AF computed from a hidden AC or AN, but not one from public gnomAD figures", () => {
-    expect(masked({ aou_max_subpop_ac: "3" })).toMatchObject({ aou_max_subpop_ac: "<20", aou_max_subpop_af: "suppressed" });
+  it("bounds an AF computed from a small AC, hides one computed from a hidden AN, and leaves public gnomAD figures", () => {
+    // AC of 1 to 19 out of 2000 alleles: the AF is under 20 / 2000, which says no more than "<20".
+    expect(masked({ aou_max_subpop_ac: "3" })).toMatchObject({ aou_max_subpop_ac: "<20", aou_max_subpop_af: "<0.010000" });
     expect(masked({ aou_max_subpop_an: "30" })).toMatchObject({ aou_max_subpop_an: "<40", aou_max_subpop_af: "suppressed" });
     expect(masked()).toMatchObject({ gnomad_max_subpop_ac: "5", gnomad_max_subpop_an: "30" });
   });
@@ -91,6 +92,67 @@ describe("maskSmallCounts", () => {
       odds_ratio_ci_high: "suppressed",
     });
     expect(masked({ filtered_ac: "3", odds_ratio: "1.2e-7" }).odds_ratio).toBe("suppressed");
+  });
+
+  describe("ranges in place of suppressed figures", () => {
+    // Three heterozygotes and no homozygotes: AC 3 is "<20" and nothing else is hidden.
+    const smallAc = { filtered_ac: "3", n_het: "3", n_homalt: "0", clinvar_plp_in_trans: "0" };
+    const cohortWide = { [COHORT_WIDE.ac]: "100", [COHORT_WIDE.an]: "24000" };
+
+    it("bounds the matched AF by 20 / AN, rounded up to the column's four decimals", () => {
+      expect(masked(smallAc)).toMatchObject({ filtered_ac: "<20", filtered_an: "1000", filtered_af: "<0.0200" });
+      // 20 / 98 = 0.20408…, rounded up, never to nearest, so the bound is never tighter than the counts.
+      expect(masked({ ...smallAc, filtered_an: "98" }).filtered_af).toBe("<0.2041");
+    });
+
+    it("gives the odds ratio and its interval as the range they span over AC = 1 to 19", () => {
+      const result = masked(smallAc, cohortWide);
+      for (const column of ["odds_ratio", "odds_ratio_ci_low", "odds_ratio_ci_high"]) {
+        expect(result[column]).toMatch(/^\[[\d.e+-]+, ([\d.e+-]+|Inf)\]$/);
+      }
+      // Every AC the label allows gives an odds ratio inside the printed range.
+      const [low, high] = result.odds_ratio.slice(1, -1).split(", ").map(Number);
+      expect(low).toBeLessThan(high);
+      expect(low).toBeLessThanOrEqual(0.24); // AC = 1: 1/999 against 99/22901, about 0.23
+      expect(high).toBeGreaterThanOrEqual(4.5); // AC = 19: about 4.5
+    });
+
+    it("keeps the odds ratio suppressed without the cohort-wide counts to compute the range from", () => {
+      expect(masked(smallAc).odds_ratio).toBe("suppressed");
+    });
+
+    it("keeps figures suppressed when the AC is hidden for any reason but being small", () => {
+      // Linked to a small homozygote count, AC reads "suppressed": a range would undo the linking.
+      expect(masked({ n_homalt: "3", n_het: "30", filtered_ac: "36" }, cohortWide)).toMatchObject({
+        filtered_ac: "suppressed",
+        filtered_af: "suppressed",
+        odds_ratio: "suppressed",
+      });
+      // A small AC linked to a "suppressed" one becomes "suppressed" too, and so does its AF.
+      expect(masked({ filtered_ac: "3", n_het: "60", n_homalt: "21" })).toMatchObject({
+        filtered_ac: "suppressed",
+        filtered_af: "suppressed",
+      });
+      // Hidden by its AN, AC stays "suppressed" and the AF with it.
+      expect(masked({ ...smallAc, filtered_an: "36" }, cohortWide)).toMatchObject({
+        filtered_an: "<40",
+        filtered_af: "suppressed",
+        odds_ratio: "suppressed",
+      });
+      // The max subpopulation's AC hidden by a small number of reference alleles keeps its AF hidden.
+      expect(masked({ aou_max_subpop_ac: "1990", aou_max_subpop_an: "2000" })).toMatchObject({
+        aou_max_subpop_ac: "suppressed",
+        aou_max_subpop_af: "suppressed",
+      });
+    });
+
+    it("leaves n/a alone", () => {
+      expect(masked({ ...smallAc, odds_ratio: "n/a", odds_ratio_ci_low: "n/a", odds_ratio_ci_high: "n/a" }, cohortWide)).toMatchObject({
+        odds_ratio: "n/a",
+        odds_ratio_ci_low: "n/a",
+        odds_ratio_ci_high: "n/a",
+      });
+    });
   });
 
   it("hides AC, het and hom together when any one is small, so none can be worked out", () => {

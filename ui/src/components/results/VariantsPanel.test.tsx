@@ -103,13 +103,14 @@ describe("VariantsPanel", () => {
       expect(click).toHaveBeenCalled();
       const [header, line] = (await exported!.text()).trim().split("\n").map((text) => text.split("\t"));
       const cell = (column: string) => line[header.indexOf(column)];
-      // MATCHED has 2 heterozygotes of 98 alleles: the counts, and the AF that would give them back, are hidden.
+      // MATCHED has 2 heterozygotes of 98 alleles: the counts are hidden, and the figures computed from
+      // them are given only as the ranges AC = 1 to 19 would give, which reveal no more than "<20".
       expect(cell("n_het")).toBe("<20");
       expect(cell("filtered_ac")).toBe("<20");
-      expect(cell("filtered_af")).toBe("suppressed");
-      expect(cell("odds_ratio")).toBe("suppressed");
-      expect(cell("odds_ratio_ci_low")).toBe("suppressed");
-      expect(cell("odds_ratio_ci_high")).toBe("suppressed");
+      expect(cell("filtered_af")).toBe("<0.2041");
+      for (const column of ["odds_ratio", "odds_ratio_ci_low", "odds_ratio_ci_high"]) {
+        expect(cell(column)).toMatch(/^\[\S+, \S+\]$/);
+      }
       expect(cell("n_homalt")).toBe("0");
       expect(cell("filtered_an")).toBe("98");
     } finally {
