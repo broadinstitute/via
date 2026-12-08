@@ -408,7 +408,11 @@ describe("VariantsPanel", () => {
       renderPanel([IN_AOU_ONLY], [ENRICHED]);
       const value = oddsValue("0.1224");
       expect(value).toHaveStyle({ color: "#a32d2d" });
-      expect(Number(value.textContent!.replace(/,/g, ""))).toBeGreaterThan(1);
+      // The number is the cell's first text node; a visually hidden span after it carries the verdict
+      // and interval for screen readers, and the cell takes keyboard focus to show the tooltip.
+      expect(Number(value.firstChild!.textContent!.replace(/,/g, ""))).toBeGreaterThan(1);
+      expect(value).toHaveAttribute("tabindex", "0");
+      expect(value).toHaveTextContent(/— Enriched\. 95% CI [\d.,e-]+ – [\d.,e∞-]+$/);
 
       fireEvent.mouseEnter(value);
       const tip = await screen.findByText(/^Enriched/);
