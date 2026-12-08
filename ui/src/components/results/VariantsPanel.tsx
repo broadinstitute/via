@@ -12,12 +12,11 @@ import { useHoveredKey } from "../../libs/hooks";
 import * as Style from "../../libs/style";
 import type { ClinVarSignificance, CohortVariantRow, FilteredVariantRow } from "../../types/results";
 import { mergeVariantRows, type MergedVariantRow } from "../../utils/comparison";
-import { computeEnrichment } from "../../utils/statistics";
 import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
 import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
 import { describeAlternatives } from "../../utils/phenotypes";
-import { COHORT_WIDE, maskSmallCounts } from "../../utils/smallCounts";
 import { isParseableVariant } from "../../utils/variants";
+import { buildVariantsTsv } from "../../utils/tsv/variantsTsv";
 import { AOU_SUBPOP_CODES, GNOMAD_SUBPOP_CODES } from "../../utils/subpopulations";
 import Clickable from "../common/Clickable";
 import AllOfUs from "../common/AllOfUs";
@@ -562,110 +561,6 @@ function FrequencyHeader({ tooltip }: { tooltip?: ReactNode }) {
   return tooltip ? <InfoLabel tooltip={tooltip}>{label}</InfoLabel> : <span>{label}</span>;
 }
 
-/** A statistic for the TSV: four significant figures, or "Inf", which R and pandas read as infinity. */
-function tsvStatistic(value: number): string {
-  return Number.isFinite(value) ? String(Number(value.toPrecision(4))) : "Inf";
-}
-
-/**
- * The odds ratio of the matched participants against the rest of the cohort and its 95% interval,
- * as Review reports them (statistics.ts): [odds ratio, low, high]. "n/a" where there's nothing to
- * compare, and for the interval alone when the counts allow only one table, so it has no width.
- */
-function tsvOddsRatio(row: MergedVariantRow, na: string): [string, string, string] {
-  const { cohort, matched } = row;
-  const enrichment =
-    cohort.annotated && matched && cohort.aouAllAc !== null && cohort.aouAllAn !== null
-      ? computeEnrichment(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn)
-      : null;
-  if (!enrichment) return [na, na, na];
-  const { oddsRatio, ci } = enrichment;
-  return [tsvStatistic(oddsRatio), ci ? tsvStatistic(ci[0]) : na, ci ? tsvStatistic(ci[1]) : na];
-}
-
-/**
- * The row's cohort-wide All of Us AC and AN, which the export doesn't include but anyone with access
- * can look up: the masker checks the matched figures against them (see utils/smallCounts).
- */
-function cohortWideCounts(row: MergedVariantRow): Record<string, string> {
-  const { cohort } = row;
-  if (!cohort.annotated) return {};
-  return {
-    ...(cohort.aouAllAc !== null && { [COHORT_WIDE.ac]: String(cohort.aouAllAc) }),
-    ...(cohort.aouAllAn !== null && { [COHORT_WIDE.an]: String(cohort.aouAllAn) }),
-  };
-}
-
-/** Every column's value for one row, in table order, for the TSV export. */
-function rowToTsvValues(row: MergedVariantRow): string[] {
-  const { cohort } = row;
-  const stats = row.matched;
-  const na = "n/a";
-  const cohortValues = cohort.annotated
-    ? [
-        cohort.gene,
-        cohort.consequence,
-        cohort.proteinChange,
-        cohort.aouSubpopulation ?? na,
-        cohort.aouAf !== null ? cohort.aouAf.toFixed(6) : na,
-        cohort.aouAc !== null ? String(cohort.aouAc) : na,
-        cohort.aouAn !== null ? String(cohort.aouAn) : na,
-        cohort.gnomadSubpopulation ?? na,
-        cohort.gnomadAf !== null ? cohort.gnomadAf.toFixed(6) : na,
-        cohort.gnomadAc !== null ? String(cohort.gnomadAc) : na,
-        cohort.gnomadAn !== null ? String(cohort.gnomadAn) : na,
-      ]
-    : Array(11).fill(na);
-  const annotationValues = cohort.annotated
-    ? [
-        cohort.clinvarSignificance ?? na,
-        cohort.clinvarStars !== null ? String(cohort.clinvarStars) : na,
-        String(cohort.spliceAi),
-        cohort.plof ?? na,
-      ]
-    : Array(4).fill(na);
-  const matchedValues = stats
-    ? [
-        String(stats.cohortAc),
-        String(stats.cohortAn),
-        stats.cohortAf.toFixed(4),
-        String(stats.homozygotes),
-        String(stats.heterozygotes),
-        String(stats.clinvarPlpInTrans),
-        ...tsvOddsRatio(row, na),
-      ]
-    : Array(9).fill(na);
-  return [row.variant, ...cohortValues, ...matchedValues, ...annotationValues];
-}
-
-const TSV_HEADER = [
-  "variant",
-  "gene",
-  "consequence",
-  "protein_change",
-  "aou_max_subpop",
-  "aou_max_subpop_af",
-  "aou_max_subpop_ac",
-  "aou_max_subpop_an",
-  "gnomad_max_subpop",
-  "gnomad_max_subpop_af",
-  "gnomad_max_subpop_ac",
-  "gnomad_max_subpop_an",
-  "filtered_ac",
-  "filtered_an",
-  "filtered_af",
-  "n_homalt",
-  "n_het",
-  "clinvar_plp_in_trans",
-  "odds_ratio",
-  "odds_ratio_ci_low",
-  "odds_ratio_ci_high",
-  "clinvar_significance",
-  "clinvar_stars",
-  "spliceai",
-  "plof",
-];
-
 const EXPORT_NOTE = (
   <>
     In the exported file, values that reveal counts of 1 to 19 participants will be obfuscated or display ranges, per the{" "}
@@ -1071,9 +966,8 @@ export default function VariantsPanel({
   });
 
   function handleExport() {
-    // Small All of Us counts can't leave the workspace exactly; see utils/smallCounts.
-    const lines = rows.map((row) => maskSmallCounts(TSV_HEADER, rowToTsvValues(row), cohortWideCounts(row)).join("\t"));
-    downloadTsv("variant_results.tsv", [TSV_HEADER.join("\t"), ...lines].join("\n") + "\n");
+    // Small All of Us counts can't leave the workspace exactly; buildVariantsTsv masks every row.
+    downloadTsv("variant_results.tsv", buildVariantsTsv(rows));
   }
 
   const bodyRows = table.getRowModel().rows;

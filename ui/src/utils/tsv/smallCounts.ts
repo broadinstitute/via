@@ -41,7 +41,7 @@
 //    "suppressed" by steps 2–4, or a hidden AN, keeps the figure "suppressed": there, a range would
 //    narrow what those steps hide.
 
-import { computeEnrichment, type Enrichment } from "./statistics";
+import { computeEnrichment, type Enrichment } from "../statistics";
 
 /** The smallest participant count that may be reported exactly; 1 up to this is hidden (0 is allowed). */
 export const MINIMUM_ALLOWED_PARTICIPANT_COUNT = 20;
