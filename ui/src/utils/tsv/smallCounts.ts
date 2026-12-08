@@ -34,9 +34,11 @@
 // The two blocks describe groups whose overlap the file never gives, so they constrain each other
 // in one case only: an exact matched block holding every carrier in the cohort (no alternate
 // alleles outside it). Its genotype counts are then the whole cohort's, which says how every
-// population's carriers split; if they're all homozygous, say, a subpopulation's AC is even. So
-// then the max subpopulation isn't shown as "<20". With any alternate alleles outside the group
-// there are 20 or more (fewer is an anchor), split in ways the file doesn't say.
+// population's carriers split. That can turn a subpopulation's AC into a count of its carriers:
+// with every carrier homozygous, an exact AC of 20 is exactly 10 people, and "<20" can only be
+// even. So then the max subpopulation isn't shown at all, exact or not. With any alternate
+// alleles outside the group there are 20 or more (fewer is an anchor), split in ways the file
+// doesn't say.
 //
 // Only All of Us figures are masked; gnomAD's are public and stay exact.
 
@@ -296,13 +298,13 @@ export function maskSmallCounts(
   // The max-subpopulation block.
   const subpopColumns = Object.values(SUBPOP);
   const subpop = read({ ac: SUBPOP.ac, an: SUBPOP.an }) as SubpopCounts | "absent" | null;
-  if (subpop === null) {
+  if (subpop === null || (subpop !== "absent" && matchedHoldsEveryCarrier)) {
+    // Unreadable, or the matched block gives the cohort's genotype split (see the header).
     write(subpopColumns, SUPPRESSED);
   } else if (subpop !== "absent" && anySmall(SUBPOP_ANCHORS, subpop, cohort)) {
     if (
       isSmall(subpop.ac, LIMIT) &&
       subpop.an >= ALLELE_NUMBER_LIMIT &&
-      !matchedHoldsEveryCarrier &&
       !readerCanPin(subpopCandidates(subpop, cohort), SUBPOP_ANCHORS, cohort)
     ) {
       write([SUBPOP.ac], SMALL);
