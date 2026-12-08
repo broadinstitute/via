@@ -312,12 +312,21 @@ describe("maskSmallCounts", () => {
     });
   });
 
-  describe("no reader can work out a small count", () => {
+  // These try tens of thousands of tables each, so they get room beyond the default 5 seconds for
+  // slower CI machines (about 1 second each locally).
+  describe("no reader can work out a small count", { timeout: 30_000 }, () => {
     // Plays every reader at once: for a small public cohort, tries every matched (or subpopulation)
     // genotype table that fits it, masks each, and groups the tables by the row they give. Within a
     // group a reader can't tell the tables apart, so a count that's the same, and small, across a
     // whole group is one they could work out. The anchors are written out here again, on purpose.
     const small = (n: number, limit = 20) => n >= 1 && n < limit;
+
+    /** Adds a table to the group its row reads as, in place: copying the group each time is quadratic. */
+    function add(groups: Map<string, number[][]>, shown: string, table: number[]) {
+      const group = groups.get(shown);
+      if (group) group.push(table);
+      else groups.set(shown, [table]);
+    }
 
     function pinned(groups: Map<string, number[][]>, counts: (table: number[]) => [string, number, number?][]) {
       const found: string[] = [];
@@ -351,7 +360,7 @@ describe("maskSmallCounts", () => {
               if (acPublic && (ac > cohortAc || cohortAc - ac > cohortAn - an)) continue;
               const cells = { filtered_ac: String(ac), filtered_an: String(an), filtered_af: an ? (ac / an).toFixed(4) : "n/a", n_homalt: String(hom), n_het: String(het), clinvar_plp_in_trans: "n/a", odds_ratio: "n/a", odds_ratio_ci_low: "n/a", odds_ratio_ci_high: "n/a" };
               const shown = pick(masked(cells, cohort(String(cohortAc), String(cohortAn))), MATCHED_COLUMNS).join("|");
-              groups.set(shown, [...(groups.get(shown) ?? []), [ac, an, hom, het]]);
+              add(groups, shown, [ac, an, hom, het]);
             }
           }
         }
@@ -391,7 +400,7 @@ describe("maskSmallCounts", () => {
             const cells = { filtered_ac: String(het), filtered_an: String(an), n_homalt: "0", n_het: String(het), clinvar_plp_in_trans: String(inTrans) };
             // No cohort-wide counts: this is about the split alone, and the odds-ratio ranges would only slow it.
             const shown = pick(masked(cells, {}), MATCHED_COLUMNS).join("|");
-            groups.set(shown, [...(groups.get(shown) ?? []), [het, inTrans]]);
+            add(groups, shown, [het, inTrans]);
           }
         }
         found.push(...pinned(groups, ([het, inTrans]) => [["heterozygotes", het], ["in trans", inTrans], ["without", het - inTrans]]).map((pin) => `AN ${an}: ${pin}`));
@@ -413,7 +422,7 @@ describe("maskSmallCounts", () => {
             if (acPublic && ac * cohortAn < cohortAc * an) continue;
             const cells = { aou_max_subpop_ac: String(ac), aou_max_subpop_an: String(an), aou_max_subpop_af: an ? (ac / an).toFixed(6) : "n/a" };
             const shown = pick(masked(cells, cohort(String(cohortAc), String(cohortAn))), SUBPOP_COLUMNS).join("|");
-            groups.set(shown, [...(groups.get(shown) ?? []), [ac, an]]);
+            add(groups, shown, [ac, an]);
           }
         }
         found.push(
