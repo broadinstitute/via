@@ -97,7 +97,9 @@ describe("VariantsPanel", () => {
     try {
       renderPanel([IN_AOU_ONLY], [MATCHED]);
       const button = screen.getByRole("button", { name: "Export TSV" });
-      expect(button).toHaveAccessibleDescription(/^Counts of 1 to 19 participants will be obfuscated in the file/);
+      expect(button).toHaveAccessibleDescription(
+        /^In the exported file, values that reveal counts of 1 to 19 participants will be obfuscated or display ranges/,
+      );
 
       fireEvent.click(button);
       expect(click).toHaveBeenCalled();

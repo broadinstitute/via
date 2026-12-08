@@ -668,7 +668,7 @@ const TSV_HEADER = [
 
 const EXPORT_NOTE = (
   <>
-    Counts of 1 to 19 participants will be obfuscated in the file, per the{" "}
+    In the exported file, values that reveal counts of 1 to 19 participants will be obfuscated or display ranges, per the{" "}
     <AllOfUs /> data dissemination policy.
   </>
 );
