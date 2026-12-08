@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COHORT_WIDE, maskSmallCounts } from "./smallCounts";
+import { COHORT_WIDE, MASKED_COLUMNS, maskSmallCounts } from "./smallCounts";
 
 const HEADER = [
   "variant",
@@ -324,6 +324,25 @@ describe("maskSmallCounts", () => {
   it("leaves n/a and non-count columns alone", () => {
     expect(masked({ filtered_ac: "n/a", filtered_an: "n/a", filtered_af: "n/a", n_homalt: "n/a", n_het: "n/a", odds_ratio: "n/a" }))
       .toMatchObject({ filtered_ac: "n/a", filtered_af: "n/a", odds_ratio: "n/a", clinvar_stars: "1" });
+  });
+
+  it("lists every column its rules use, and none of the cohort-wide counts it never writes", () => {
+    expect([...MASKED_COLUMNS].sort()).toEqual(
+      [
+        "aou_max_subpop_ac",
+        "aou_max_subpop_af",
+        "aou_max_subpop_an",
+        "clinvar_plp_in_trans",
+        "filtered_ac",
+        "filtered_af",
+        "filtered_an",
+        "n_het",
+        "n_homalt",
+        "odds_ratio",
+        "odds_ratio_ci_high",
+        "odds_ratio_ci_low",
+      ].sort(),
+    );
   });
 
   it("refuses a row that doesn't match the header", () => {

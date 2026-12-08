@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnnotatedCohortVariant, CohortVariantRow, FilteredVariantRow } from "../../types/results";
 import VariantsPanel from "./VariantsPanel";
+import { MASKED_COLUMNS } from "../../utils/smallCounts";
 import { computeEnrichment } from "../../utils/statistics";
 
 /** A cell by its full text, which can span elements (the italic program name). */
@@ -115,6 +116,8 @@ describe("VariantsPanel", () => {
       }
       expect(cell("n_homalt")).toBe("0");
       expect(cell("filtered_an")).toBe("98");
+      // The masker finds columns by name: one renamed here would quietly go out unmasked.
+      expect(MASKED_COLUMNS.filter((column) => !header.includes(column))).toEqual([]);
     } finally {
       click.mockRestore();
       vi.unstubAllGlobals();

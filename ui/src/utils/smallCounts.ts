@@ -140,6 +140,20 @@ const DERIVED_FROM: Readonly<Record<string, { ac: string; an: string }>> = {
   odds_ratio_ci_high: { ac: "filtered_ac", an: "filtered_an" },
 };
 
+/**
+ * Every exported column the rules above read or rewrite. They name columns by string, so a column
+ * renamed in the export would silently drop out of masking; the export's tests check each is there.
+ */
+export const MASKED_COLUMNS: readonly string[] = [
+  ...new Set([
+    ...Object.keys(COUNT_LIMITS),
+    ...Object.entries(BOUNDED_BY).flat(),
+    ...COMPLEMENTS.flatMap(({ from, hides }) => [...from, ...hides]),
+    ...LINKED_COUNTS.flat(),
+    ...Object.entries(DERIVED_FROM).flatMap(([column, { ac, an }]) => [column, ac, an]),
+  ]),
+].filter((column) => !(Object.values(COHORT_WIDE) as string[]).includes(column));
+
 /** The decimals each frequency column is written with, which its bound is rounded up to. */
 const AF_DECIMALS: Readonly<Record<string, number>> = { aou_max_subpop_af: 6, filtered_af: 4 };
 
