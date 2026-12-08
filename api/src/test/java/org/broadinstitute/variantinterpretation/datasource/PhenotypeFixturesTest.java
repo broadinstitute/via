@@ -52,12 +52,12 @@ class PhenotypeFixturesTest {
     assertThat(new PhenotypeFixtures(List.of(USE_CASE)).forCondition(9000040L, 11)).isEmpty();
   }
 
-  /** Curated counts keep the usual group order and colors, whatever order they're written in. */
+  /** Curated counts keep the usual group order, whatever order they're written in. */
   @Test
-  void curatedBreakdowns_useTheUsualOrderAndColors() {
+  void curatedBreakdowns_useTheUsualOrder() {
     assertThat(MockPhenotypeData.ageBreakdown(USE_CASE.age(), 10))
-        .extracting(BreakdownSegment::getLabel, BreakdownSegment::getCount, BreakdownSegment::getColor)
-        .containsExactly(tuple("18–29", 6, "#B8DCEF"), tuple("70+", 4, "#17456F"));
+        .extracting(BreakdownSegment::getLabel, BreakdownSegment::getCount)
+        .containsExactly(tuple("18–29", 6), tuple("70+", 4));
   }
 
   @Test

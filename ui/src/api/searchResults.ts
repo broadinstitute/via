@@ -1,5 +1,7 @@
 import { apiFetch } from "./client";
 import type { ConditionSearch } from "./conditions";
+import { ageColor } from "../utils/ageGroups";
+import { ancestryColor } from "../utils/subpopulations";
 import type {
   AncestryAlleleStats,
   BreakdownSegment,
@@ -62,6 +64,9 @@ interface RawFilteredVariant {
   ancestryStats: AncestryAlleleStats[];
 }
 
+/** A breakdown segment as the API sends it: the frontend picks its colour. */
+type UncoloredSegment = Omit<BreakdownSegment, "color">;
+
 interface RawSearchResultsResponse {
   searchSummary: SearchSummary;
   // Null when no concept ids were given. Unlike the phenotype fields below, this is backed by
@@ -70,8 +75,8 @@ interface RawSearchResultsResponse {
   // Both are empty when no condition was found or it matched nobody. The ancestry breakdown is real
   // and sums to the participant count, with an "Unknown" group for matched participants who have
   // no genotype data; the age breakdown is still mock data, scaled to that count.
-  ancestryBreakdown: BreakdownSegment[];
-  ageBreakdown: BreakdownSegment[];
+  ancestryBreakdown: UncoloredSegment[];
+  ageBreakdown: UncoloredSegment[];
   cohortVariants: RawCohortVariant[];
   filteredVariants: RawFilteredVariant[];
 }
@@ -202,8 +207,8 @@ async function fetchAndParse(path: string): Promise<SearchResults> {
   return {
     searchSummary: raw.searchSummary,
     conditionSearch: raw.conditionSearch,
-    ancestryBreakdown: raw.ancestryBreakdown,
-    ageBreakdown: raw.ageBreakdown,
+    ancestryBreakdown: raw.ancestryBreakdown.map((segment) => ({ ...segment, color: ancestryColor(segment.label) })),
+    ageBreakdown: raw.ageBreakdown.map((segment) => ({ ...segment, color: ageColor(segment.label) })),
     cohortVariants: raw.cohortVariants.map(toCohortVariantRow),
     filteredVariants: raw.filteredVariants.map(toFilteredVariantRow),
   };

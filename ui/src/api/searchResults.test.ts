@@ -118,6 +118,26 @@ describe("fetchSearchResults", () => {
     });
   });
 
+  it("colours the ancestry and age breakdowns itself, since the API sends no colours", async () => {
+    stubFetch({
+      ...EMPTY_RESPONSE,
+      ageBreakdown: [
+        { label: "18–29", count: 7, percent: 70 },
+        { label: "70+", count: 3, percent: 30 },
+      ],
+      ancestryBreakdown: [
+        { label: "EUR", count: 6, percent: 60 },
+        { label: "XYZ", count: 3, percent: 30 },
+        { label: "Unknown", count: 1, percent: 10 },
+      ],
+    });
+
+    const results = await fetchSearchResults({ variants: ["1-1-A-G"], conditionConceptIds: [777] });
+
+    expect(results.ancestryBreakdown.map((segment) => segment.color)).toEqual(["#F9C854", "#8A8584", "#E3E0DF"]);
+    expect(results.ageBreakdown.map((segment) => segment.color)).toEqual(["#B8DCEF", "#17456F"]);
+  });
+
   it("keeps CHR_X as a reason too", async () => {
     stubFetch({
       ...EMPTY_RESPONSE,

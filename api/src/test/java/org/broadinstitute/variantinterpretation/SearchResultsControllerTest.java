@@ -66,7 +66,7 @@ class SearchResultsControllerTest {
   }
 
   private static BreakdownSegment segment(String label, int count) {
-    return new BreakdownSegment().label(label).count(count).percent(BigDecimal.ZERO).color("#000000");
+    return new BreakdownSegment().label(label).count(count).percent(BigDecimal.ZERO);
   }
 
   private static CohortVariant annotated(String vid) {

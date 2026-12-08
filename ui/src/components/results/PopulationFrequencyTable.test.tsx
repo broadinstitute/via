@@ -264,8 +264,8 @@ describe("PopulationFrequencyTable", () => {
       );
 
       const widths = Array.from(container.querySelectorAll("col")).map((col) => parseFloat((col as HTMLElement).style.width));
-      expect(widths).toEqual([200, 176, 224, 132, 168, 176, 224]);
-      expect(container.querySelector("table")).toHaveStyle({ tableLayout: "fixed", width: "1300px" });
+      expect(widths).toEqual([200, 176, 224, 132, 168, 176, NaN]);
+      expect(container.querySelector("table")).toHaveStyle({ tableLayout: "fixed", width: "100%", minWidth: "1300px" });
     });
 
     it("keeps room for large counts in a narrow band, taking it from the AF column", () => {

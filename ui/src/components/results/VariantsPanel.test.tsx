@@ -385,10 +385,11 @@ describe("VariantsPanel", () => {
 
       const body = document.getElementById("variant-detail-2-122517541-C-G")!.querySelector("td > div > div")!;
       // The panel starts 14px in; 190 of the remaining 486 go to the labels, the rest to ClinVar. Then
-      // the three bands, and whatever follows them.
-      expect(body).toHaveStyle({ gridTemplateColumns: "296px 970px 1fr" });
+      // the populations take the rest, gnomAD's columns spilling past its band into it.
+      expect(body).toHaveStyle({ gridTemplateColumns: "296px 1fr" });
       const table = body.querySelector("table")!;
-      expect(table).toHaveStyle({ width: "970px" });
+      // Fills the panel, but no narrower than the labels, the other bands and what gnomAD's columns need (223 > its 200 band).
+      expect(table).toHaveStyle({ width: "100%", minWidth: "993px" });
       expect((table.querySelector("col") as HTMLElement).style.width).toBe("190px");
     } finally {
       spy.mockRestore();

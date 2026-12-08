@@ -18,22 +18,22 @@ import org.broadinstitute.variantinterpretation.model.BreakdownSegment;
  * <p>None of this is real. There's no participant-level age data to query yet, so the picked
  * condition's real participant count is split across made-up age groups, in proportions from the
  * design mock-ups. For the demo use cases, curated counts (see PhenotypeFixtures) can stand in
- * for the made-up ones; the colors and percents are still worked out here, the same way.
+ * for the made-up ones; the percents are still worked out here, the same way.
  */
 public final class MockPhenotypeData {
 
-  private record Weight(String label, int weight, String color) {}
+  private record Weight(String label, int weight) {}
 
   // Proportions from the design mock-ups, as weights. They're rescaled to however many
   // participants the picked condition really matched, so the donut agrees with that count.
   private static final List<Weight> AGE =
       List.of(
-          new Weight("18–29", 78, "#B8DCEF"),
-          new Weight("30–39", 137, "#8DC6E5"),
-          new Weight("40–49", 210, "#5FAEDA"),
-          new Weight("50–59", 256, "#3B8FC4"),
-          new Weight("60–69", 215, "#2569A0"),
-          new Weight("70+", 82, "#17456F"));
+          new Weight("18–29", 78),
+          new Weight("30–39", 137),
+          new Weight("40–49", 210),
+          new Weight("50–59", 256),
+          new Weight("60–69", 215),
+          new Weight("70+", 82));
 
   private MockPhenotypeData() {}
 
@@ -42,7 +42,7 @@ public final class MockPhenotypeData {
     return breakdown(AGE, participants);
   }
 
-  /** A use case's own age counts, in the usual group order and colors. */
+  /** A use case's own age counts, in the usual group order. */
   public static List<BreakdownSegment> ageBreakdown(List<PhenotypeFixtures.Group> counts, int participants) {
     return breakdown(AGE, counts, participants);
   }
@@ -61,7 +61,7 @@ public final class MockPhenotypeData {
     for (Weight group : groups) {
       int count = byLabel.getOrDefault(group.label(), 0);
       if (count > 0) {
-        segments.add(segment(group.label(), count, group.color(), participants));
+        segments.add(segment(group.label(), count, participants));
       }
     }
     return segments;
@@ -100,7 +100,7 @@ public final class MockPhenotypeData {
     for (int i = 0; i < weights.size(); i++) {
       if (counts[i] > 0) {
         Weight weight = weights.get(i);
-        segments.add(segment(weight.label(), counts[i], weight.color(), participants));
+        segments.add(segment(weight.label(), counts[i], participants));
       }
     }
     return segments;
@@ -108,9 +108,9 @@ public final class MockPhenotypeData {
 
   // Percent is derived from the count rather than carried alongside it, so the donut and its
   // legend can't disagree.
-  static BreakdownSegment segment(String label, int count, String color, int participants) {
+  static BreakdownSegment segment(String label, int count, int participants) {
     BigDecimal percent =
         BigDecimal.valueOf(100L * count).divide(BigDecimal.valueOf(participants), 1, RoundingMode.HALF_UP);
-    return new BreakdownSegment().label(label).count(count).percent(percent).color(color);
+    return new BreakdownSegment().label(label).count(count).percent(percent);
   }
 }

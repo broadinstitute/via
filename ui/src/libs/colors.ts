@@ -64,6 +64,9 @@ const colors = {
   subpopFin: "#6B4226",
   subpopNfe: "#E67E22",
   subpopAsj: "#7B2D8E",
+  // For ancestry groups outside the usual ones, and for participants whose prediction is blank.
+  subpopOther: "#8A8584",
+  subpopUnknown: "#E3E0DF",
 
   /**
    * The Condition breakdown's series: one hue per picked condition, in the order picked, then a

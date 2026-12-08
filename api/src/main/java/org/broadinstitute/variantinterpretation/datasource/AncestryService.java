@@ -31,23 +31,10 @@ public class AncestryService {
 
   static final String UNKNOWN = "Unknown";
 
-  // The groups in the order the breakdown lists them, with their colors. A group nobody in the
-  // matched set belongs to is left out; one the table has that isn't listed here comes after
-  // these, in grey, under its own label, so a new group in the data shows up rather than vanishing.
-  private static final Map<String, String> COLORS = new LinkedHashMap<>();
-
-  static {
-    COLORS.put("EUR", "#F9C854");
-    COLORS.put("AFR", "#2078B4");
-    COLORS.put("AMR", "#6DACE4");
-    COLORS.put("OTH", "#B3AEAD");
-    COLORS.put("EAS", "#A27BD7");
-    COLORS.put("SAS", "#8CCA90");
-    COLORS.put("MID", "#CB2D4C");
-  }
-
-  private static final String FALLBACK_COLOR = "#8A8584";
-  private static final String UNKNOWN_COLOR = "#E3E0DF";
+  // The groups in the order the breakdown lists them. A group nobody in the matched set belongs to
+  // is left out; one the table has that isn't listed here comes after these, under its own label,
+  // so a new group in the data shows up rather than vanishing.
+  private static final List<String> USUAL_GROUPS = List.of("EUR", "AFR", "AMR", "OTH", "EAS", "SAS", "MID");
 
   /**
    * Matched participants by ancestry group. Matching is as in ConditionLookupService's overlap
@@ -85,7 +72,7 @@ public class AncestryService {
 
   /** Where a group sorts: the usual groups in their usual order, others by name, Unknown last. */
   static Comparator<String> groupOrder() {
-    List<String> usual = List.copyOf(COLORS.keySet());
+    List<String> usual = USUAL_GROUPS;
     return Comparator.<String>comparingInt(
             label -> label.equals(UNKNOWN) ? Integer.MAX_VALUE : usual.contains(label) ? usual.indexOf(label) : usual.size())
         .thenComparing(Comparator.naturalOrder());
@@ -97,11 +84,6 @@ public class AncestryService {
   public AncestryService(BigQueryService bigQuery, BigQueryProperties properties) {
     this.bigQuery = bigQuery;
     this.properties = properties;
-  }
-
-  /** A group's display color; shared with the generated stand-in data so the two look alike. */
-  public static String color(String label) {
-    return COLORS.getOrDefault(label, FALLBACK_COLOR);
   }
 
   /**
@@ -127,8 +109,8 @@ public class AncestryService {
   /** Known groups in their usual order, then any others by name, then Unknown; percent of the total. */
   static List<BreakdownSegment> segments(Map<String, Integer> counts) {
     int total = counts.values().stream().mapToInt(Integer::intValue).sum();
-    List<String> order = new ArrayList<>(COLORS.keySet());
-    counts.keySet().stream().filter(l -> !COLORS.containsKey(l) && !l.equals(UNKNOWN)).sorted().forEach(order::add);
+    List<String> order = new ArrayList<>(USUAL_GROUPS);
+    counts.keySet().stream().filter(l -> !USUAL_GROUPS.contains(l) && !l.equals(UNKNOWN)).sorted().forEach(order::add);
     order.add(UNKNOWN);
 
     List<BreakdownSegment> segments = new ArrayList<>();
@@ -136,7 +118,7 @@ public class AncestryService {
       int count = counts.getOrDefault(label, 0);
       if (count > 0) {
         segments.add(
-            MockPhenotypeData.segment(label, count, label.equals(UNKNOWN) ? UNKNOWN_COLOR : color(label), total));
+            MockPhenotypeData.segment(label, count, total));
       }
     }
     return segments;

@@ -45,3 +45,13 @@ export const SUBPOP_LABEL: Record<SubpopCode | GnomadSubpopCode, string> = {
     NFE: "Non-Finnish European",
     ASJ: "Ashkenazi Jewish",
 };
+
+/**
+ * The colour of an ancestry group in the matched cohort's breakdown, which the API sends without
+ * one: the usual groups' own colours, grey for "Unknown" (blank predictions), and a darker grey for
+ * any group the table has that isn't listed.
+ */
+export function ancestryColor(label: string): string {
+    if (label === "Unknown") return colors.subpopUnknown;
+    return label in SUBPOP_COLOR ? SUBPOP_COLOR[label as SubpopCode | GnomadSubpopCode] : colors.subpopOther;
+}

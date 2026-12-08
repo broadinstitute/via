@@ -622,7 +622,6 @@ components:
         - label
         - count
         - percent
-        - color
       properties:
         label:
           type: string
@@ -631,10 +630,6 @@ components:
           description: Number of phenotype-matched participants in this segment.
         percent:
           type: number
-        color:
-          type: string
-          description: Hex color used to render this segment.
-          example: "#F9C854"
     CohortVariant:
       type: object
       required:

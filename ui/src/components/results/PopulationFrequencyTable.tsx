@@ -12,7 +12,7 @@ import type {
   UnsupportedReason,
 } from "../../types/results";
 import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
-import { AOU_SUBPOP_CODES, SUBPOP_COLOR, SUBPOP_LABEL } from "../../utils/subpopulations";
+import { ancestryColor, AOU_SUBPOP_CODES, SUBPOP_LABEL } from "../../utils/subpopulations";
 import AllOfUs from "../common/AllOfUs";
 import NotAvailable from "../elements/NotAvailable";
 import { gnomadVariantUrl } from "../../utils/externalLinks";
@@ -197,13 +197,13 @@ function popmaxWithTies(frequencies: PopulationFrequency[], popmax: string | nul
   return new Set(frequencies.filter((f) => f.af === winner.af).map((f) => f.population));
 }
 
-/** A population's name and colour; the groups beyond the fixed list, such as "Unknown", use their own name and a neutral dot. */
+/** A population's name and colour; the groups beyond the fixed list, such as "Unknown", use their own name and the shared ancestry colours. */
 function populationLabel(population: string): string {
   return population in SUBPOP_LABEL ? SUBPOP_LABEL[population as SubpopCode | GnomadSubpopCode] : population;
 }
 
 function populationColor(population: string): string {
-  return population in SUBPOP_COLOR ? SUBPOP_COLOR[population as SubpopCode | GnomadSubpopCode] : colors.textMuted;
+  return ancestryColor(population);
 }
 
 function byPopulation(frequencies: PopulationFrequency[]): Map<string, PopulationFrequency> {
@@ -515,11 +515,20 @@ export default function PopulationFrequencyTable({ variant, matched, columnWidth
   };
   const fixedWidths = columnWidths !== undefined;
   const groupWidth = (source: Source) => (columnWidths ? columnWidths[source] : 0);
+  // gnomAD is the last group, so it isn't held to its band: its AF column keeps what it needs and
+  // its AC / AN column takes whatever the panel has left to the right, with the band's width (or
+  // what the two need, if more) as the least the table spans. The other groups line up with their
+  // bands exactly.
+  const gnomadAfWidth = Math.max(groupWidth("gnomad") * AF_SHARE, AF_MIN_WIDTH[markers.gnomad]);
+  const othersWidth = columnWidths
+    ? columnWidths.label + sources.filter((source) => source !== "gnomad").reduce((total, source) => total + groupWidth(source), 0)
+    : 0;
   const tableStyle: CSSProperties = fixedWidths
     ? {
         ...styles.table,
         tableLayout: "fixed",
-        width: columnWidths.label + sources.reduce((total, source) => total + groupWidth(source), 0),
+        width: "100%",
+        minWidth: othersWidth + Math.max(groupWidth("gnomad"), gnomadAfWidth + ACAN_MIN_WIDTH),
       }
     : styles.table;
 
@@ -528,10 +537,14 @@ export default function PopulationFrequencyTable({ variant, matched, columnWidth
       {fixedWidths && (
         <colgroup>
           <col style={{ width: columnWidths.label }} />
-          {sources.flatMap((source) => [
-            <col key={`${source}-af`} style={{ width: afWidth(groupWidth(source), markers[source]) }} />,
-            <col key={`${source}-acan`} style={{ width: groupWidth(source) - afWidth(groupWidth(source), markers[source]) }} />,
-          ])}
+          {sources.flatMap((source) =>
+            source === "gnomad"
+              ? [<col key="gnomad-af" style={{ width: gnomadAfWidth }} />, <col key="gnomad-acan" />]
+              : [
+                  <col key={`${source}-af`} style={{ width: afWidth(groupWidth(source), markers[source]) }} />,
+                  <col key={`${source}-acan`} style={{ width: groupWidth(source) - afWidth(groupWidth(source), markers[source]) }} />,
+                ],
+          )}
         </colgroup>
       )}
       <thead>

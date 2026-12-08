@@ -64,7 +64,6 @@ class AncestryServiceTest {
         .extracting(BreakdownSegment::getLabel, BreakdownSegment::getCount)
         .containsExactly(tuple("EUR", 180), tuple("AFR", 61), tuple("OTH", 24), tuple("MID", 3), tuple("Unknown", 10));
     assertThat(segments.stream().mapToInt(BreakdownSegment::getCount).sum()).isEqualTo(278);
-    assertThat(segments.get(0).getColor()).isEqualTo(AncestryService.color("EUR"));
   }
 
   /** Percent is of everyone matched, unknowns included, so the segments account for the whole cohort. */

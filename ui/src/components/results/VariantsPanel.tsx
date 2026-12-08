@@ -411,10 +411,12 @@ const ANNOTATION_COLUMN_IDS = ["spliceAi", "plof"] as const;
 // in a cell can't.
 // Where an expanded row's panel starts, in from the table's left edge: the detail cell's left
 // padding and the panel's own border.
-// The least width each source's band of columns takes, so the expanded row's AF and AC / AN columns,
-// which share it, have room for a small frequency like "<0.0001" with its MAX marker beside
+// The least width the All of Us and matched bands take, so the expanded row's AF and AC / AN columns,
+// which share each, have room for a small frequency like "<0.0001" with its MAX marker beside
 // six-digit counts. A MAX (tie) marker is wider and can still crowd a band this narrow; ties are rare.
-const BAND_MIN_WIDTH: Record<string, number> = { allParticipants: 270, matchedScope: 270, gnomad: 270 };
+// gnomAD has none: it's the last band, so the expanded row lets its columns spill into the panel's
+// remaining width, and the main table's gnomAD band stays as narrow as its content.
+const BAND_MIN_WIDTH: Record<string, number> = { allParticipants: 270, matchedScope: 270 };
 const DETAIL_INSET = 14;
 // Of the width the pinned columns give an expanded row's panel, the population labels' share, and the
 // narrowest either side is allowed to get. ClinVar takes the rest.
@@ -1344,7 +1346,7 @@ export default function VariantsPanel({
                               style={{
                                 ...styles.detailBody,
                                 ...(detailAlignment
-                                  ? { gridTemplateColumns: `${detailAlignment.clinvar}px ${detailAlignment.populations}px 1fr` }
+                                  ? { gridTemplateColumns: `${detailAlignment.clinvar}px 1fr` }
                                   : undefined),
                               }}
                             >
