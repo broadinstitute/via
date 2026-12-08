@@ -209,6 +209,23 @@ describe("maskSmallCounts", () => {
       expect(chrX("119", "20", "20")[1]).toBe("119");
     });
 
+    it("doesn't show the max subpopulation as <20 when an exact matched block holds every carrier", () => {
+      // Cohort-wide 40 / 400, all 40 alternate alleles in 20 matched homozygotes: every carrier in the
+      // cohort is homozygous, so the subpopulation's AC is even. The max-AF floor leaves 18 or 19: 18.
+      const subpop = { aou_max_subpop_ac: "18", aou_max_subpop_an: "180", aou_max_subpop_af: "0.100000" };
+      const everyCarrier = { filtered_ac: "40", filtered_an: "360", n_homalt: "20", n_het: "0", clinvar_plp_in_trans: "0" };
+      const result = masked({ ...subpop, ...everyCarrier }, cohort("40", "400"));
+      expect(pick(result, SUBPOP_COLUMNS)).toEqual(Array(3).fill("suppressed"));
+      expect(pick(result, ["filtered_ac", "filtered_an", "n_homalt", "n_het"])).toEqual(["40", "360", "20", "0"]);
+      // With heterozygotes too, the split says less, but it's still the whole cohort's: suppressed.
+      // Cohort-wide 80 / 400 in 20 homozygotes and 40 heterozygotes; AN 90 leaves the floor at 18.
+      const mixed = { filtered_ac: "80", filtered_an: "360", n_homalt: "20", n_het: "40", clinvar_plp_in_trans: "0" };
+      const smallSubpop = { aou_max_subpop_ac: "18", aou_max_subpop_an: "90", aou_max_subpop_af: "0.200000" };
+      expect(masked({ ...smallSubpop, ...mixed }, cohort("80", "400")).aou_max_subpop_ac).toBe("suppressed");
+      // With 20 alternate alleles outside the group, nothing is known of how they split: "<20" stands.
+      expect(masked({ ...subpop, ...everyCarrier }, cohort("60", "600")).aou_max_subpop_ac).toBe("<20");
+    });
+
     it("checks the public cohort-wide AN on its own when the cohort-wide AC is hidden", () => {
       // Cohort-wide AC 5 isn't public, but AN 1000 is: (1000 − 990) / 2 = 5 participants called outside.
       const noCarriers = { filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0", filtered_af: "0.0000" };

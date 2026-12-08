@@ -29,8 +29,16 @@
 // (40 for the AN), so the caller passes them in and the outside-the-group anchors use them. Each
 // is public on its own: a cohort-wide AC of 5 is hidden, but the AN beside it isn't, and the
 // participants called outside the group need only the AN. A hidden one can't be worked against,
-// and the odds ratio, which is computed from both and would give a hidden one back, is suppressed. Only All of Us figures are masked;
-// gnomAD's are public and stay exact.
+// and the odds ratio, which is computed from both and would give a hidden one back, is suppressed.
+//
+// The two blocks describe groups whose overlap the file never gives, so they constrain each other
+// in one case only: an exact matched block holding every carrier in the cohort (no alternate
+// alleles outside it). Its genotype counts are then the whole cohort's, which says how every
+// population's carriers split; if they're all homozygous, say, a subpopulation's AC is even. So
+// then the max subpopulation isn't shown as "<20". With any alternate alleles outside the group
+// there are 20 or more (fewer is an anchor), split in ways the file doesn't say.
+//
+// Only All of Us figures are masked; gnomAD's are public and stay exact.
 
 import { computeEnrichment, type Enrichment } from "../statistics";
 
@@ -257,6 +265,8 @@ export function maskSmallCounts(
   const matchedColumns = [...Object.values(MATCHED), ...ODDS_RATIO];
   const { ac, an, hom, het, inTrans } = MATCHED;
   const matched = read({ ac, an, hom, het, inTrans }, ["inTrans"]) as MatchedCounts | "absent" | null;
+  /** Whether the matched block is shown exactly and holds every cohort-wide carrier (see the header). */
+  let matchedHoldsEveryCarrier = false;
   if (matched === null) {
     write(matchedColumns, SUPPRESSED);
   } else if (matched !== "absent") {
@@ -264,6 +274,7 @@ export function maskSmallCounts(
       // Exact, but the odds ratio is computed from the cohort-wide counts: without public ones, it
       // would give a hidden one back.
       if (!bothPublic(cohort)) write(ODDS_RATIO, SUPPRESSED);
+      matchedHoldsEveryCarrier = cohort.ac !== null && cohort.ac === matched.ac;
     } else if (
       isSmall(matched.ac, LIMIT) &&
       matched.an >= ALLELE_NUMBER_LIMIT &&
@@ -291,6 +302,7 @@ export function maskSmallCounts(
     if (
       isSmall(subpop.ac, LIMIT) &&
       subpop.an >= ALLELE_NUMBER_LIMIT &&
+      !matchedHoldsEveryCarrier &&
       !readerCanPin(subpopCandidates(subpop, cohort), SUBPOP_ANCHORS, cohort)
     ) {
       write([SUBPOP.ac], SMALL);
