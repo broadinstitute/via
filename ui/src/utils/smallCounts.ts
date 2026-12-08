@@ -5,73 +5,59 @@
 // formulas". The TSV export leaves the workspace, so its rows go through maskSmallCounts first.
 //
 // We've since been told a count of exactly 20 may be reported, so only 1 to 19 is hidden: every
-// "small" below means 1 to 19.
+// "small" below means 1 to 19. A zero is never hidden: it's allowed, and bounds nothing. Only All of
+// Us figures are masked; gnomAD's are public and stay exact.
 //
-// Three kinds of cell are hidden:
-// - A count of 1 up to (not including) its limit, shown as "<20" (or "<40" for allele numbers; see
-//   below).
-// - An AC whose AN is hidden, shown as "suppressed". A hidden AN is under 40, and AC can't exceed
-//   it, so a shown AC (20 or more) pins AN to a narrow range: AC = 38 leaves only AN = 38, since an
-//   autosomal AN is even, which is exactly 19 participants. Only AC can do this; every participant
-//   count in a group of 19 or fewer is already hidden.
-//   The in-trans count is held the same way by heterozygotes: it can't exceed them, so a shown
-//   in-trans count is a floor on hidden heterozygotes, and goes when they do.
-// - A count that is above the limit but would let a hidden one be worked out from the others,
-//   shown as "suppressed": AC = 2 × homozygotes + heterozygotes, so if any of those three is
-//   hidden, all three are. Once any of them is "suppressed", so are its "<20" ones: mixed labels
-//   are bounds ("<20" is 1 to 19, "suppressed" beside it is 20 or more), and with the called
-//   participants (AN / 2) or the matched cohort's size they can pin a count exactly. AN = 42,
-//   homozygotes 20, heterozygotes 1 would read 21 people, ≥ 20 and 1 to 19: exactly 1. One label
-//   says only "not zero", which pins nothing.
-// - Counts whose difference is a participant count no column holds (see COMPLEMENTS), also
-//   "suppressed" when that difference is 1 to 19:
-//   - AN / 2 − homozygotes − heterozygotes: called participants who don't carry the variant. AN and
-//     the genotype counts hide together; hiding AN alone wouldn't do, since anyone who knows the
-//     matched cohort's size gets nearly the same figure from it.
-//   - Heterozygotes − P/LP in trans: carriers without a ClinVar P/LP variant on the other allele.
-//     Hiding the in-trans count is enough, and nothing else is computed from it.
-//   - Max-subpopulation AN − AC: the subpopulation's reference alleles. 1 to 19 of them means 1 to
-//     19 participants carry one (exactly one heterozygote, when it's 1). Hiding AC is enough; its AF
-//     goes with it. The matched figures need no such check: there, a small number of reference
-//     alleles means a small heterozygote or homozygous-reference count, which is caught above.
-//   - Cohort-wide AC − matched AC: alternate alleles outside the matched group (an unmatched AC of
-//     1 is exactly one heterozygote). Cohort-wide AN − matched AN, halved: participants called
-//     outside the group. The cohort-wide counts aren't in the file, but anyone with access can
-//     look them up, so the caller passes them in (see COHORT_WIDE). Hiding the matched AC, or AN,
-//     is enough; linking and the derived rule take the rest.
-// - A frequency or odds ratio computed from a hidden count (AF = AC / AN), also "suppressed",
-//   unless it can be given as a range (below).
+// maskSmallCounts works in five steps; the numbers match the comments in the code.
 //
-// Ranges. When the only thing hidden behind a frequency or odds ratio is an AC of 1 to 19 -- its
-// cell reads exactly "<20" and its AN is shown -- the figure is given as the range those 19 values
-// of AC span instead of "suppressed". With AN shown and the cohort-wide counts public, each figure
-// is a function of AC alone, so the range says only "AC is 1 to 19", which "<20" already says:
-// - an AF as "<" 20 / AN (a true AF is at most 19 / AN), rounded up to the column's decimals;
-// - the odds ratio and each end of its interval as "[low, high]" over AC = 1 to 19, rounded
-//   outwards to four significant figures.
-// Rounding is always outwards, so a printed range is never tighter than the counts allow. Any other
-// reason for hiding -- an AC "suppressed" by linking or a complement, a hidden AN -- keeps the figure
-// "suppressed": there, a range would narrow what the rules above hide.
+// 1. Small counts are shown as "<20", or "<40" for allele numbers (every participant contributes
+//    two alleles, so an AN under 40 is 19 or fewer people).
 //
-// Only All of Us figures are masked; gnomAD's are public and stay exact.
+// Steps 2–4 hide counts that are large but would give a hidden one away. They're shown as
+// "suppressed", and they repeat until nothing new is hidden, since each can set the others off.
+//
+// 2. Bounds (BOUNDED_BY). A count can't exceed its bound, so once the bound is hidden, a shown count
+//    is a floor on it. AN < 40 and AC = 38 leave only AN = 38 (an autosomal AN is even): exactly 19
+//    participants. Likewise the in-trans count is a floor on the heterozygotes.
+// 3. Complements (COMPLEMENTS). Some participant counts no column holds follow from ones that do,
+//    e.g. AN / 2 − homozygotes − heterozygotes is the called participants without the variant. When
+//    such a count is small, enough inputs are hidden that it can't be worked out. Two of them use
+//    cohort-wide counts that aren't in the file but anyone with access can look up, so the caller
+//    passes them in (COHORT_WIDE).
+// 4. Linked counts (LINKED_COUNTS). AC = 2 × homozygotes + heterozygotes, so if one is hidden, all
+//    three are. They also share one label: "<20" (1 to 19) beside "suppressed" (20 or more) is a
+//    pair of bounds that, with the participants called, can pin a count exactly. AN = 42,
+//    homozygotes 20, heterozygotes 1 would read 21 people, ≥ 20 and 1 to 19: exactly 1.
+//
+// 5. Derived figures (DERIVED_FROM). A frequency or odds ratio computed from a hidden AC or AN
+//    would give it back (AF = AC / AN), so it's "suppressed" -- unless the only thing hidden is an
+//    AC of 1 to 19: its cell reads exactly "<20" and its AN is shown. Then, with the cohort-wide
+//    counts public, the figure is a function of AC alone, and the range those 19 values of AC span
+//    says no more than "<20" does:
+//    - an AF as "<" 20 / AN (a true AF is at most 19 / AN), rounded up to the column's decimals;
+//    - the odds ratio and each end of its interval as "[low, high]", rounded outwards to four
+//      significant figures.
+//    Rounding is always outwards, so a printed range is never tighter than the counts allow. An AC
+//    "suppressed" by steps 2–4, or a hidden AN, keeps the figure "suppressed": there, a range would
+//    narrow what those steps hide.
 
-import { computeEnrichment } from "./statistics";
+import { computeEnrichment, type Enrichment } from "./statistics";
 
-/** The smallest participant count that may be reported exactly; 1 up to this is hidden. */
-export const PARTICIPANT_LIMIT = 20;
+/** The smallest participant count that may be reported exactly; 1 up to this is hidden (0 is allowed). */
+export const MINIMUM_ALLOWED_PARTICIPANT_COUNT = 20;
 /** Every participant contributes two alleles, so an allele number under 40 is 19 or fewer people. */
-export const ALLELE_NUMBER_LIMIT = 2 * PARTICIPANT_LIMIT;
+export const ALLELE_NUMBER_LIMIT = 2 * MINIMUM_ALLOWED_PARTICIPANT_COUNT;
 export const SUPPRESSED = "suppressed";
 
 /** Each All of Us count column, and the smallest value it may show; 1 up to that is hidden. */
 const COUNT_LIMITS: Readonly<Record<string, number>> = {
-  aou_max_subpop_ac: PARTICIPANT_LIMIT,
+  aou_max_subpop_ac: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
   aou_max_subpop_an: ALLELE_NUMBER_LIMIT,
-  filtered_ac: PARTICIPANT_LIMIT,
+  filtered_ac: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
   filtered_an: ALLELE_NUMBER_LIMIT,
-  n_homalt: PARTICIPANT_LIMIT,
-  n_het: PARTICIPANT_LIMIT,
-  clinvar_plp_in_trans: PARTICIPANT_LIMIT,
+  n_homalt: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
+  n_het: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
+  clinvar_plp_in_trans: MINIMUM_ALLOWED_PARTICIPANT_COUNT,
 };
 
 /** Each count and the count it can't exceed: when that one is hidden, so is this one. */
@@ -80,6 +66,12 @@ const BOUNDED_BY: Readonly<Record<string, string>> = {
   filtered_ac: "filtered_an",
   clinvar_plp_in_trans: "n_het",
 };
+
+/**
+ * Cohort-wide All of Us counts that aren't exported but can be looked up publicly, so complements
+ * are worked out against them. Pass them as `known` to maskSmallCounts; they're never written out.
+ */
+export const COHORT_WIDE = { ac: "aou_all_ac", an: "aou_all_an" } as const;
 
 /** A participant count no column holds, but which follows from the ones that do. */
 interface Complement {
@@ -91,17 +83,12 @@ interface Complement {
   hides: readonly string[];
 }
 
-/**
- * Cohort-wide All of Us counts that aren't exported but can be looked up, so complements are
- * worked out against them. Pass them as `known` to maskSmallCounts; they're never written out.
- */
-export const COHORT_WIDE = { ac: "aou_all_ac", an: "aou_all_an" } as const;
-
 const COMPLEMENTS: readonly Complement[] = [
   {
-    // Homozygous-reference: the called participants who don't carry the variant. On chrX, where men
-    // carry one allele, AN / 2 overstates the participants called, so this errs towards hiding.
-    // Hides every input, and the AC they give back.
+    // Homozygous-reference: the called participants who don't carry the variant. AN and the
+    // genotype counts hide together; hiding AN alone wouldn't do, since anyone who knows the matched
+    // cohort's size gets nearly the same figure from it. On chrX, where men carry one allele, AN / 2
+    // overstates the participants called, so this errs towards hiding.
     from: ["filtered_an", "n_homalt", "n_het"],
     count: ([an, hom, het]) => an / 2 - hom - het,
     hides: ["filtered_an", "n_homalt", "n_het", "filtered_ac"],
@@ -115,14 +102,16 @@ const COMPLEMENTS: readonly Complement[] = [
   },
   {
     // The max subpopulation's reference alleles, carried by between half that many participants
-    // and that many. Present in every export, with or without a phenotype filter.
+    // and that many (exactly one heterozygote, when it's 1). The matched figures need no such
+    // check: there, a small number of reference alleles means a small heterozygote or
+    // homozygous-reference count, which is caught already.
     from: ["aou_max_subpop_an", "aou_max_subpop_ac"],
     count: ([an, ac]) => an - ac,
     hides: ["aou_max_subpop_ac"],
   },
   {
-    // Alternate alleles outside the matched group. Hiding the matched AC hides the genotype counts
-    // linked to it, and the AF and odds ratio computed from it.
+    // Alternate alleles outside the matched group (an unmatched AC of 1 is exactly one
+    // heterozygote). Linking and step 5 take the genotype counts, AF and odds ratio with it.
     from: [COHORT_WIDE.ac, "filtered_ac"],
     count: ([cohort, matched]) => cohort - matched,
     hides: ["filtered_ac"],
@@ -139,21 +128,31 @@ const COMPLEMENTS: readonly Complement[] = [
 /** Counts tied by a sum: any one of them can be worked out from the rest, so they hide together. */
 const LINKED_COUNTS: readonly (readonly string[])[] = [["filtered_ac", "n_het", "n_homalt"]];
 
-/** Columns computed from counts, and the counts each would reveal. */
-const DERIVED_FROM: Readonly<Record<string, readonly string[]>> = {
-  aou_max_subpop_af: ["aou_max_subpop_ac", "aou_max_subpop_an"],
-  filtered_af: ["filtered_ac", "filtered_an"],
-  // Matched against the rest of the cohort. With the cohort-wide AC and AN, which are public, and
-  // the matched AN, only one matched AC gives this odds ratio, so it gives the AC back.
-  odds_ratio: ["filtered_ac", "filtered_an"],
-  // The interval's bounds follow from the same counts the odds ratio does, so they give AC back too.
-  odds_ratio_ci_low: ["filtered_ac", "filtered_an"],
-  odds_ratio_ci_high: ["filtered_ac", "filtered_an"],
+/**
+ * Columns computed from an AC and its AN. Each odds-ratio figure is matched against the rest of
+ * the cohort: with the public cohort-wide counts and the matched AN, only one matched AC gives it.
+ */
+const DERIVED_FROM: Readonly<Record<string, { ac: string; an: string }>> = {
+  aou_max_subpop_af: { ac: "aou_max_subpop_ac", an: "aou_max_subpop_an" },
+  filtered_af: { ac: "filtered_ac", an: "filtered_an" },
+  odds_ratio: { ac: "filtered_ac", an: "filtered_an" },
+  odds_ratio_ci_low: { ac: "filtered_ac", an: "filtered_an" },
+  odds_ratio_ci_high: { ac: "filtered_ac", an: "filtered_an" },
 };
 
-const isCount = (cell: string) => /^\d+$/.test(cell);
+/** The decimals each frequency column is written with, which its bound is rounded up to. */
+const AF_DECIMALS: Readonly<Record<string, number>> = { aou_max_subpop_af: 6, filtered_af: 4 };
+
+/** How each odds-ratio column reads its figure from an enrichment; undefined when there's none. */
+const ODDS_RATIO_FIGURES: Readonly<Record<string, (enrichment: Enrichment) => number | undefined>> = {
+  odds_ratio: (enrichment) => enrichment.oddsRatio,
+  odds_ratio_ci_low: (enrichment) => enrichment.ci?.[0],
+  odds_ratio_ci_high: (enrichment) => enrichment.ci?.[1],
+};
+
 /** The export's placeholder for a figure that doesn't apply, which reveals nothing. */
 const NOT_APPLICABLE = "n/a";
+const SMALL = `<${MINIMUM_ALLOWED_PARTICIPANT_COUNT}`;
 
 /**
  * One TSV row with every disclosive All of Us figure hidden. `header` names the columns in the
@@ -169,110 +168,102 @@ export function maskSmallCounts(
     throw new Error(`TSV row has ${values.length} cells for ${header.length} columns`);
   }
   const cells = new Map([...Object.entries(known), ...header.map((column, index) => [column, values[index]] as const)]);
-  const hidden = new Set<string>();
 
-  // 1. Small counts. Zero is allowed.
-  for (const [column, limit] of Object.entries(COUNT_LIMITS)) {
+  /** The column's count, or null if it's missing, hidden, or not a count. */
+  const exact = (column: string): number | null => {
     const cell = cells.get(column);
-    if (cell === undefined || !isCount(cell)) continue;
-    const count = Number(cell);
-    if (count >= 1 && count < limit) {
-      cells.set(column, `<${limit}`);
-      hidden.add(column);
-    }
-  }
-
-  // Hides one more cell as "suppressed", unless it's already hidden, a zero, or not a count.
-  // Returns whether it did.
+    return cell !== undefined && /^\d+$/.test(cell) ? Number(cell) : null;
+  };
+  const isHidden = (column: string) => {
+    const cell = cells.get(column);
+    return cell === SUPPRESSED || cell?.startsWith("<") === true;
+  };
+  /** Hides a shown, non-zero count as "suppressed". Returns whether it did. */
   const suppress = (column: string): boolean => {
-    const cell = cells.get(column);
-    if (hidden.has(column) || cell === undefined || !isCount(cell) || cell === "0") return false;
+    if (!exact(column)) return false;
     cells.set(column, SUPPRESSED);
-    hidden.add(column);
     return true;
   };
 
-  // 2–4 can set each other off (heterozygotes hidden by linking hide the in-trans count bounded by
-  // them), so they repeat until a pass hides nothing new.
+  // 1. Small counts.
+  for (const [column, limit] of Object.entries(COUNT_LIMITS)) {
+    const count = exact(column);
+    if (count && count < limit) cells.set(column, `<${limit}`);
+  }
+
+  // 2–4, until a pass hides nothing new.
   let changed = true;
   while (changed) {
     changed = false;
 
-    // 2. A count whose bound is hidden, which would give the bound a floor. A zero stays: it
-    //    bounds nothing.
+    // 2. Counts whose bound is hidden.
     for (const [column, bound] of Object.entries(BOUNDED_BY)) {
-      if (hidden.has(bound)) changed = suppress(column) || changed;
+      if (isHidden(bound)) changed = suppress(column) || changed;
     }
 
-    // 3. Counts that give away a small complement. Only exact figures can: if any input is
-    //    already hidden or missing, the complement can't be worked out exactly, and step 4's
-    //    single label keeps the hidden inputs from bounding it.
+    // 3. Counts that give away a small complement. Only exact inputs can: a hidden one stops the
+    //    complement being worked out, and step 4's single label keeps it from bounding it either.
     for (const { from, count, hides } of COMPLEMENTS) {
-      const inputs = from.map((column) => cells.get(column));
-      if (!inputs.every((cell) => cell !== undefined && isCount(cell))) continue;
-      const complement = count(inputs.map(Number));
-      if (complement < 1 || complement >= PARTICIPANT_LIMIT) continue;
+      const inputs = from.map(exact);
+      if (inputs.some((input) => input === null)) continue;
+      const complement = count(inputs as number[]);
+      if (complement < 1 || complement >= MINIMUM_ALLOWED_PARTICIPANT_COUNT) continue;
       for (const column of hides) changed = suppress(column) || changed;
     }
 
-    // 4. Counts that would give a hidden one back. A zero stays: it can't reveal anything the
-    //    hidden counts don't already cover.
+    // 4. Linked counts: one hidden hides the rest, and one "suppressed" makes them all "suppressed".
     for (const group of LINKED_COUNTS) {
-      if (!group.some((column) => hidden.has(column))) continue;
+      if (!group.some(isHidden)) continue;
       for (const column of group) changed = suppress(column) || changed;
+      if (!group.some((column) => cells.get(column) === SUPPRESSED)) continue;
+      for (const column of group) if (isHidden(column)) cells.set(column, SUPPRESSED);
     }
   }
 
-  // 4b. One label per linked group: once any member is "suppressed", its "<20" members are too, so
-  //     the labels can't be read as bounds against each other.
-  for (const group of LINKED_COUNTS) {
-    if (!group.some((column) => cells.get(column) === SUPPRESSED)) continue;
-    for (const column of group) {
-      if (cells.get(column)?.startsWith("<")) cells.set(column, SUPPRESSED);
-    }
-  }
-
-  // 5. Figures computed from a hidden count.
-  for (const [column, sources] of Object.entries(DERIVED_FROM)) {
-    const cell = cells.get(column);
-    // Anything but "n/a" is hidden, whatever its form ("0.0720", "1.2e-7", "Inf"), so no
-    //    format of a figure slips past.
-    if (cell === undefined || cell === NOT_APPLICABLE) continue;
-    if (sources.some((source) => hidden.has(source))) cells.set(column, SUPPRESSED);
-  }
-
-  // 6. Ranges in place of "suppressed" where the only thing hidden is an AC of 1 to 19 (see Ranges,
-  //    above). Each figure is checked against the final labels, after linking has had its say.
-  const smallAc = (column: string) => cells.get(column) === `<${PARTICIPANT_LIMIT}`;
-  const exact = (column: string) => {
-    const cell = cells.get(column);
-    return cell !== undefined && isCount(cell) ? Number(cell) : null;
+  // 5. Figures computed from a hidden count: a range if all that's hidden is a small AC, else
+  //    "suppressed". Anything but "n/a" counts as a figure, whatever its form ("0.0720", "1.2e-7",
+  //    "Inf"), so no format slips past.
+  let oddsRatioRanges: Record<string, string | null> | undefined;
+  const range = (column: string, alleles: number): string | null => {
+    const decimals = AF_DECIMALS[column];
+    if (decimals !== undefined) return `<${roundUp(MINIMUM_ALLOWED_PARTICIPANT_COUNT / alleles, decimals)}`;
+    const cohortAc = exact(COHORT_WIDE.ac);
+    const cohortAn = exact(COHORT_WIDE.an);
+    if (cohortAc === null || cohortAn === null) return null;
+    // Every odds-ratio column shares the matched AN, so the 19 enrichments are worked out once.
+    oddsRatioRanges ??= oddsRatioSpans(alleles, cohortAc, cohortAn);
+    return oddsRatioRanges[column];
   };
 
-  for (const { af, ac, an, decimals } of FREQUENCY_BOUNDS) {
+  for (const [column, { ac, an }] of Object.entries(DERIVED_FROM)) {
+    const cell = cells.get(column);
+    if (cell === undefined || cell === NOT_APPLICABLE || !(isHidden(ac) || isHidden(an))) continue;
     const alleles = exact(an);
-    if (cells.get(af) !== SUPPRESSED || !smallAc(ac) || alleles === null || alleles <= 0) continue;
-    cells.set(af, `<${roundUp(PARTICIPANT_LIMIT / alleles, decimals)}`);
-  }
-
-  const matchedAn = exact("filtered_an");
-  const cohortAc = exact(COHORT_WIDE.ac);
-  const cohortAn = exact(COHORT_WIDE.an);
-  if (smallAc("filtered_ac") && matchedAn !== null && cohortAc !== null && cohortAn !== null) {
-    const spans = oddsRatioSpans(matchedAn, cohortAc, cohortAn);
-    for (const [column, span] of Object.entries(spans)) {
-      if (cells.get(column) === SUPPRESSED && span) cells.set(column, span);
-    }
+    const bounded = cells.get(ac) === SMALL && alleles ? range(column, alleles) : null;
+    cells.set(column, bounded ?? SUPPRESSED);
   }
 
   return header.map((column) => cells.get(column)!);
 }
 
-/** Frequency columns that can be bounded, the counts they're computed from, and the decimals they're written with. */
-const FREQUENCY_BOUNDS = [
-  { af: "aou_max_subpop_af", ac: "aou_max_subpop_ac", an: "aou_max_subpop_an", decimals: 6 },
-  { af: "filtered_af", ac: "filtered_ac", an: "filtered_an", decimals: 4 },
-] as const;
+/**
+ * The odds ratio and its interval's ends, each as the "[low, high]" range it takes over every
+ * matched AC of 1 to 19 the other counts allow. Null for a column no AC in that range gives a value.
+ */
+function oddsRatioSpans(matchedAn: number, cohortAc: number, cohortAn: number): Record<string, string | null> {
+  const enrichments: Enrichment[] = [];
+  for (let ac = 1; ac < MINIMUM_ALLOWED_PARTICIPANT_COUNT; ac++) {
+    const enrichment = computeEnrichment(ac, matchedAn, cohortAc, cohortAn);
+    if (enrichment) enrichments.push(enrichment);
+  }
+  return Object.fromEntries(
+    Object.entries(ODDS_RATIO_FIGURES).map(([column, figure]) => {
+      const values = enrichments.map(figure).filter((value) => value !== undefined);
+      if (values.length === 0) return [column, null];
+      return [column, `[${roundOut(Math.min(...values), "down")}, ${roundOut(Math.max(...values), "up")}]`];
+    }),
+  );
+}
 
 /**
  * `value` rounded up to `decimals` places, written with them. The tolerance only keeps float noise
@@ -291,32 +282,4 @@ function roundOut(value: number, direction: "down" | "up"): string {
   const magnitude = 10 ** (Math.floor(Math.log10(Math.abs(value))) - 3);
   const rounded = (direction === "down" ? Math.floor(value / magnitude) : Math.ceil(value / magnitude)) * magnitude;
   return String(Number(rounded.toPrecision(4)));
-}
-
-/**
- * The odds ratio and its interval's ends, each as the "[low, high]" range it takes over every
- * matched AC of 1 to 19 the other counts allow. Null for a column no AC in that range gives a value.
- */
-function oddsRatioSpans(matchedAn: number, cohortAc: number, cohortAn: number): Record<string, string | null> {
-  const values: Record<"odds_ratio" | "odds_ratio_ci_low" | "odds_ratio_ci_high", number[]> = {
-    odds_ratio: [],
-    odds_ratio_ci_low: [],
-    odds_ratio_ci_high: [],
-  };
-  for (let ac = 1; ac < PARTICIPANT_LIMIT; ac++) {
-    const enrichment = computeEnrichment(ac, matchedAn, cohortAc, cohortAn);
-    if (!enrichment) continue;
-    values.odds_ratio.push(enrichment.oddsRatio);
-    if (enrichment.ci) {
-      values.odds_ratio_ci_low.push(enrichment.ci[0]);
-      values.odds_ratio_ci_high.push(enrichment.ci[1]);
-    }
-  }
-  const span = (list: number[]) =>
-    list.length === 0 ? null : `[${roundOut(Math.min(...list), "down")}, ${roundOut(Math.max(...list), "up")}]`;
-  return {
-    odds_ratio: span(values.odds_ratio),
-    odds_ratio_ci_low: span(values.odds_ratio_ci_low),
-    odds_ratio_ci_high: span(values.odds_ratio_ci_high),
-  };
 }
