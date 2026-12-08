@@ -28,6 +28,10 @@
 //    the cohort-wide counts (COHORT_WIDE), which aren't in the file but are public when they're 20
 //    or more, so the caller passes them in. A smaller one isn't public, so step 1 masks it like
 //    any other count: nothing can be worked out against it, and step 5 hides what's computed from it.
+//    One label (ONE_LABEL_UNDER). A count hidden this way reads "suppressed", beside "<20" for 1 to
+//    19, and the two labels split its hidden values. Under 21 heterozygotes, "suppressed" in trans
+//    could only be 20, leaving exactly 1 without; so when the count it's held under is one more
+//    than the limit, every hidden value reads "suppressed" (1 to 20), which pins nothing.
 // 4. Linked counts (LINKED_COUNTS). AC = 2 × homozygotes + heterozygotes, so if one is hidden, all
 //    three are. They also share one label: "<20" (1 to 19) beside "suppressed" (20 or more) is a
 //    pair of bounds that, with the participants called, can pin a count exactly. AN = 42,
@@ -111,9 +115,9 @@ const COMPLEMENTS: readonly Complement[] = [
   },
   {
     // The max subpopulation's reference alleles, carried by between half that many participants
-    // and that many (exactly one heterozygote, when it's 1). The matched figures need no such
-    // check: there, a small number of reference alleles means a small heterozygote or
-    // homozygous-reference count, which is caught already.
+    // and that many (exactly one heterozygote, when it's 1). Within the matched group, a small
+    // number of reference alleles means a small heterozygote or homozygous-reference count, which
+    // is caught already; outside it, the last complement below checks them.
     from: ["aou_max_subpop_an", "aou_max_subpop_ac"],
     count: ([an, ac]) => an - ac,
     hides: ["aou_max_subpop_ac"],
@@ -132,6 +136,27 @@ const COMPLEMENTS: readonly Complement[] = [
     count: ([cohort, matched]) => Math.ceil((cohort - matched) / 2),
     hides: ["filtered_an"],
   },
+  {
+    // Reference alleles outside the matched group: its alleles less its alternate alleles. Few of
+    // them means few participants there without two copies, as where the reference is the rarer
+    // allele (1 is exactly one heterozygote). Hiding the matched AC is enough, as for the
+    // alternate alleles above.
+    from: [COHORT_WIDE.an, "filtered_an", COHORT_WIDE.ac, "filtered_ac"],
+    count: ([cohortAn, matchedAn, cohortAc, matchedAc]) => cohortAn - matchedAn - (cohortAc - matchedAc),
+    hides: ["filtered_ac"],
+  },
+];
+
+/**
+ * A count a complement can hide, the shown count it's held under, and its limit. When that count is
+ * exactly limit + 1, "suppressed" would mean only the limit itself, so the count takes one label.
+ * The max subpopulation's AC needs no entry: its AN is 40 or more whenever it's shown, so
+ * "suppressed" there always spans 19 values.
+ */
+const ONE_LABEL_UNDER: readonly { column: string; under: string; limit: number }[] = [
+  { column: "clinvar_plp_in_trans", under: "n_het", limit: MINIMUM_ALLOWED_PARTICIPANT_COUNT },
+  { column: "filtered_ac", under: COHORT_WIDE.ac, limit: MINIMUM_ALLOWED_PARTICIPANT_COUNT },
+  { column: "filtered_an", under: COHORT_WIDE.an, limit: ALLELE_NUMBER_LIMIT },
 ];
 
 /** Counts tied by a sum: any one of them can be worked out from the rest, so they hide together. */
@@ -160,6 +185,7 @@ export const MASKED_COLUMNS: readonly string[] = [
     ...Object.entries(BOUNDED_BY).flat(),
     ...COMPLEMENTS.flatMap(({ from, hides }) => [...from, ...hides]),
     ...LINKED_COUNTS.flat(),
+    ...ONE_LABEL_UNDER.flatMap(({ column, under }) => [column, under]),
     ...Object.entries(DERIVED_FROM).flatMap(([column, { ac, an, alsoFrom = [] }]) => [column, ac, an, ...alsoFrom]),
   ]),
 ].filter((column) => !(Object.values(COHORT_WIDE) as string[]).includes(column));
@@ -237,6 +263,12 @@ export function maskSmallCounts(
       const complement = count(inputs as number[]);
       if (complement < 1 || complement >= MINIMUM_ALLOWED_PARTICIPANT_COUNT) continue;
       for (const column of hides) changed = suppress(column) || changed;
+    }
+
+    //    One label where "suppressed" would leave a single value: the count it's held under is
+    //    shown, so this depends on nothing the reader can't see. Step 4 carries it to linked counts.
+    for (const { column, under, limit } of ONE_LABEL_UNDER) {
+      if (exact(under) === limit + 1 && isHidden(column)) cells.set(column, SUPPRESSED);
     }
 
     // 4. Linked counts: one hidden hides the rest, and one "suppressed" makes them all "suppressed".

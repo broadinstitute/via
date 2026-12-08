@@ -240,6 +240,45 @@ describe("maskSmallCounts", () => {
     expect(masked({ n_het: "60", clinvar_plp_in_trans: "60" }).clinvar_plp_in_trans).toBe("60");
   });
 
+  it("gives the in-trans count one label under 21 heterozygotes, where \"suppressed\" could only mean 20", () => {
+    const inTrans = (het: string, plp: string) =>
+      masked({ filtered_ac: het, filtered_an: "1000", n_homalt: "0", n_het: het, clinvar_plp_in_trans: plp });
+    // In trans 20 is hidden for leaving 1 heterozygote without; 1 to 19 read the same, so no value is pinned.
+    for (const plp of ["1", "19", "20"]) expect(inTrans("21", plp).clinvar_plp_in_trans, plp).toBe("suppressed");
+    expect(inTrans("21", "21").clinvar_plp_in_trans).toBe("21");
+    expect(inTrans("21", "0").clinvar_plp_in_trans).toBe("0");
+    // The heterozygotes and what follows from them stay.
+    expect(inTrans("21", "20")).toMatchObject({ n_het: "21", filtered_ac: "21", filtered_af: "0.0720" });
+    // Under 22, "suppressed" could be 20 or 21, so the labels stay apart.
+    expect(inTrans("22", "1").clinvar_plp_in_trans).toBe("<20");
+    expect(inTrans("22", "20").clinvar_plp_in_trans).toBe("suppressed");
+  });
+
+  it("gives the matched AC one label under a cohort-wide AC of 21, where \"suppressed\" could only mean 20", () => {
+    const matched = (cohortAc: string, ac: string) =>
+      masked(
+        { filtered_ac: ac, filtered_an: "1000", n_homalt: "0", n_het: ac, clinvar_plp_in_trans: "0" },
+        { [COHORT_WIDE.ac]: cohortAc, [COHORT_WIDE.an]: "24000" },
+      );
+    for (const ac of ["1", "19", "20"]) {
+      // Linked counts follow, and the AF gets no bound: "<0.0200" would tell 1 to 19 from 20.
+      expect(matched("21", ac), ac).toMatchObject({ filtered_ac: "suppressed", n_het: "suppressed", filtered_af: "suppressed" });
+    }
+    expect(matched("21", "21").filtered_ac).toBe("21");
+    expect(matched("21", "0").filtered_ac).toBe("0");
+    expect(matched("22", "1")).toMatchObject({ filtered_ac: "<20", filtered_af: "<0.0200" });
+  });
+
+  it("gives the matched AN one label under a cohort-wide AN of 41", () => {
+    const an = (cohortAn: string, matchedAn: string) =>
+      masked(
+        { filtered_an: matchedAn, filtered_ac: "n/a", n_homalt: "n/a", n_het: "n/a", clinvar_plp_in_trans: "n/a" },
+        { [COHORT_WIDE.an]: cohortAn },
+      ).filtered_an;
+    expect([an("41", "39"), an("41", "40"), an("41", "41")]).toEqual(["suppressed", "suppressed", "41"]);
+    expect(an("42", "39")).toBe("<40");
+  });
+
   it("hides the max-subpopulation AC and AF when AN − AC gives away 1 to 19 reference-allele carriers", () => {
     // 100 − 99 = 1 reference allele: exactly one heterozygote, though both counts are over 20.
     expect(masked({ aou_max_subpop_ac: "99", aou_max_subpop_an: "100", aou_max_subpop_af: "0.990000" })).toMatchObject({
@@ -296,6 +335,27 @@ describe("maskSmallCounts", () => {
     expect(ac("114")).toBe("suppressed");
     expect(ac("115")).toBe("95");
     expect(ac("95")).toBe("95");
+  });
+
+  it("hides the matched AC when the cohort-wide counts leave 1 to 19 reference alleles outside the group", () => {
+    // 300 homozygotes and 201 heterozygotes: AC 801 of 1800. Outside, (2000 − 1800) − (1000 − 801)
+    // = 1 reference allele: exactly one heterozygote, though every exported figure is over 20.
+    const reviewerRow = { filtered_ac: "801", filtered_an: "1800", n_homalt: "300", n_het: "201", clinvar_plp_in_trans: "25" };
+    expect(masked(reviewerRow, { [COHORT_WIDE.ac]: "1000", [COHORT_WIDE.an]: "2000" })).toMatchObject({
+      filtered_ac: "suppressed",
+      n_homalt: "suppressed",
+      n_het: "suppressed",
+      clinvar_plp_in_trans: "suppressed",
+      filtered_af: "suppressed",
+      odds_ratio: "suppressed",
+      // The matched AN says nothing about it once the AC is gone.
+      filtered_an: "1800",
+    });
+    // 19 is still hidden; 20, or 0 (everyone outside has two copies), is allowed.
+    const outside = (cohortAc: string) => masked(reviewerRow, { [COHORT_WIDE.ac]: cohortAc, [COHORT_WIDE.an]: "2000" }).filtered_ac;
+    expect(outside("982")).toBe("suppressed");
+    expect(outside("981")).toBe("801");
+    expect(outside("1001")).toBe("801");
   });
 
   it("hides the matched AN when the cohort-wide AN leaves 1 to 19 participants called outside the group", () => {
