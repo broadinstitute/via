@@ -93,6 +93,9 @@ class Matched:
     """
     carriers_ac: int             # alternate alleles among the matched participants (can be 0)
     homozygotes: int = 0
+    # Carriers with a ClinVar P/LP variant in trans. Not derivable from the carriers table (it needs
+    # phased genotypes), so the API serves it from the fixture, still made up.
+    plp_in_trans: int = 0
 
 
 @dataclass(frozen=True)
@@ -185,6 +188,7 @@ def validate(case: UseCase) -> None:
             # 0 is allowed: in All of Us, but carried by none of the matched participants.
             check(0 <= m.carriers_ac <= 2 * n, f"{v.vid}: matched AC outside 0..{2 * n}")
             check(2 * m.homozygotes <= m.carriers_ac, f"{v.vid}: more homozygotes than its AC allows")
+            check(m.plp_in_trans <= m.carriers_ac - 2 * m.homozygotes, f"{v.vid}: P/LP-in-trans exceeds heterozygotes")
 
 
 def _rng(vid: str, salt: str) -> random.Random:
@@ -314,6 +318,8 @@ def phenotype_fixture(case: UseCase) -> dict:
         "conceptId": case.condition.concept_id,
         "participants": case.condition.participants,
         "age": [{"label": k, "count": case.age[k]} for k in AGE_LABELS if case.age.get(k)],
+        # Per matched variant; the one thing the API can't query, so it overlays these (made up).
+        "plpInTrans": {v.vid: v.matched.plp_in_trans for v in case.variants if v.matched},
     }
 
 

@@ -1,6 +1,7 @@
 package org.broadinstitute.variantinterpretation.controller;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.broadinstitute.variantinterpretation.datasource.AncestryService;
@@ -93,7 +94,11 @@ public class SearchResultsController implements SearchApi {
             useCase
                 .map(u -> MockPhenotypeData.ageBreakdown(u.age(), participants))
                 .orElseGet(() -> MockPhenotypeData.ageBreakdown(participants)))
-        .filteredVariants(matchedCohort.filteredVariants(cohortVariants, matchedIds));
+        .filteredVariants(
+            MockPhenotypeData.withPlpInTrans(
+                matchedCohort.filteredVariants(cohortVariants, matchedIds),
+                cohortVariants,
+                useCase.map(PhenotypeFixtures.UseCase::plpInTrans).orElse(Map.of())));
   }
 
   // Trims, drops blanks, dedupes (keeping the first occurrence's position), and caps num

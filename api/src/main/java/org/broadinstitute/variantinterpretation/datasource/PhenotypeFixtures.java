@@ -32,8 +32,15 @@ public class PhenotypeFixtures {
   /** One group of the age breakdown. */
   public record Group(String label, int count) {}
 
-  /** A use case's condition: who matched it, and how old they are. */
-  public record UseCase(long conceptId, int participants, List<Group> age) {}
+  /**
+   * A use case's condition: who matched it, how old they are, and, for each of its variants, how
+   * many matched carriers have a ClinVar P/LP variant in trans (made up: it can't be queried).
+   */
+  public record UseCase(long conceptId, int participants, List<Group> age, Map<String, Integer> plpInTrans) {
+    public UseCase {
+      plpInTrans = plpInTrans == null ? Map.of() : plpInTrans;
+    }
+  }
 
   private final Map<Long, UseCase> byConcept;
 

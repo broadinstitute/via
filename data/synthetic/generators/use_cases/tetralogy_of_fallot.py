@@ -265,7 +265,7 @@ CASE = UseCase(
             gnomad={"oth": (0, 2102), "amr": (1, 15212), "fin": (0, 10114), "eas": (0, 5158), "sas": (0, 4828), "asj": (0, 3460), "afr": (0, 41440), "nfe": (5, 67728)},
             revel=0.444,
             splice_ai={"DS_AG": 0, "DS_AL": 0, "DS_DG": 0, "DS_DL": 0, "DP_AG": 9, "DP_AL": -3, "DP_DG": 10, "DP_DL": 31},
-            matched=Matched(carriers_ac=2),
+            matched=Matched(carriers_ac=2, plp_in_trans=1),
         ),
         # Common intronic benign variant seen in fewer matched participants than its frequency predicts (232 against 265): Review calls it depleted.
         Variant(

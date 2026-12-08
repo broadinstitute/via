@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import org.broadinstitute.variantinterpretation.controller.SearchResultsController;
@@ -196,7 +197,8 @@ class SearchResultsControllerTest {
         new PhenotypeFixtures.UseCase(
             HCM,
             10,
-            List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)));
+            List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)),
+            Map.of());
     when(fixtures.forConditions(List.of(HCM), 10)).thenReturn(Optional.of(useCase));
     when(ancestry.breakdown(List.of(HCM))).thenReturn(List.of(segment("EUR", 6), segment("AFR", 4)));
     when(vatLookup.lookup(anyList())).thenReturn(List.of(annotated("1-1-A-G"), annotated("2-2-C-T")));

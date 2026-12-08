@@ -15,7 +15,8 @@ class PhenotypeFixturesTest {
       new PhenotypeFixtures.UseCase(
           9000040L,
           10,
-          List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)));
+          List.of(new PhenotypeFixtures.Group("70+", 4), new PhenotypeFixtures.Group("18–29", 6)),
+          Map.of("1-1-A-G", 1));
 
   /** The generated fixture that ships in the jar parses, and every use case in it adds up. */
   @Test

@@ -190,10 +190,11 @@ The use cases feed all three generators:
 - `generate_condition_lookup_tables_synthetic.py` adds the new conditions, each with its own
   block of participants so the counts above are exact.
 - `generate_use_case_fixtures.py` writes the two fixtures the app reads outside BigQuery:
-  - `api/src/main/resources/fixtures/phenotype_use_cases.json`: each use case's
-    phenotype-matched counts and age breakdowns. Ancestry isn't in it: the backend queries
-    `ancestry_preds`, which the condition lookup generator builds from each use case's `ancestry`
-    counts. The backend has no genotype data, so it serves these for a use case's condition and
+  - `api/src/main/resources/fixtures/phenotype_use_cases.json`: each use case's age
+    breakdown and, per variant, its made-up P/LP-in-trans count (`plpInTrans`). Ancestry and the
+    allele counts aren't in it: the backend queries `ancestry_preds` and `variant_carriers`, which
+    the generators build from each use case's `ancestry` and matched counts. The backend can't
+    compute either of these from the data it has, so it serves them for a use case's condition and
     makes the numbers up (`MockPhenotypeData`) for anything else. It ignores a use case whose participant count
     doesn't match what the loaded condition tables return.
   - `ui/src/data/useCases.json`: the **Try an example** menu.

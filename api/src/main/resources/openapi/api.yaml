@@ -818,8 +818,10 @@ components:
           type: integer
           nullable: true
           description: >-
-            Not computed yet, so always null: it needs genotypes at other
-            variants in the same gene.
+            Mock data. Participants carrying a ClinVar P/LP variant on the
+            other allele, which can't be computed yet: it needs genotypes at
+            other variants in the same gene. Made up, and never more than
+            heterozygotes. Null without statistics.
         afRatio:
           type: number
           nullable: true
