@@ -443,8 +443,16 @@ export default function ReviewDetail({
             />
             <StatTile
               label="Odds ratio"
-              value={enrichment.ci || enrichment.matchedAc > 0 ? formatSig(enrichment.oddsRatio) : "—"}
-              note={enrichment.ci ? `95% CI ${formatInterval(enrichment.ci)}` : "no carriers on either side"}
+              value={enrichment.ci ? formatSig(enrichment.oddsRatio) : "—"}
+              note={
+                enrichment.ci
+                  ? `95% CI ${formatInterval(enrichment.ci)}`
+                  : // No interval means the margins allow one table, so the ratio is undetermined: nobody
+                    // carries the allele, or every allele is a carrier (matched alleles are called, so some exist).
+                    enrichment.matchedAc === 0
+                    ? "no carriers on either side"
+                    : "every allele is a carrier on both sides"
+              }
               tooltip={
                 "The odds of carrying this allele among matched participants divided by the odds among everyone else in the cohort: the standard case–control effect size, and the one that pairs with Fisher's test. " +
                 "Above 1 means more common in the matched group. For a rare variant it is nearly the same as the fold change in the verdict; for a common one it runs higher. " +

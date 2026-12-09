@@ -424,6 +424,16 @@ describe("VariantsPanel", () => {
       expect(oddsValue("0.0204")).not.toHaveStyle({ color: "#a32d2d" });
     });
 
+    it("shows an undetermined ratio as unavailable, not as 1", () => {
+      // Every allele is an alternate in both the matched group and the cohort: one possible table, no interval.
+      const everyAllele = { ...IN_AOU_ONLY, aouAllAc: 10, aouAllAn: 10 };
+      renderPanel([everyAllele], [{ ...MATCHED, cohortAc: 4, cohortAn: 4, cohortAf: 1 }]);
+      let cell: HTMLElement = screen.getByText("1.0000").closest("td")!;
+      for (let i = 0; i < 4; i++) cell = cell.nextElementSibling as HTMLElement;
+      expect(cell).toHaveTextContent(/^—$/);
+      expect(cell.querySelector("[data-not-available]")).not.toBeNull();
+    });
+
     it("sorts by the ratio once a phenotype filter is set", () => {
       renderPanel([IN_AOU_ONLY], [ENRICHED]);
       expect(screen.getByRole("button", { name: "Sort Odds ratio" })).toBeInTheDocument();

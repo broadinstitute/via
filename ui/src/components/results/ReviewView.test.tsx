@@ -1,6 +1,11 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AnnotatedCohortVariant, CohortVariantRow, FilteredVariantRow } from "../../types/results";
+import type {
+  AnnotatedCohortVariant,
+  CohortVariantRow,
+  FilteredVariantRow,
+  FilteredVariantWithStats,
+} from "../../types/results";
 import ReviewView from "./ReviewView";
 
 const ENRICHED: AnnotatedCohortVariant = {
@@ -219,6 +224,36 @@ describe("ReviewView", () => {
     expect(first.style.borderColor).toBe("transparent");
     expect(second).toHaveAttribute("aria-current", "true");
     expect(second).toHaveFocus();
+  });
+
+  it("leaves the odds ratio undetermined, with the reason, when the counts allow only one table", () => {
+    const stats = (cohortAc: number, cohortAn: number): FilteredVariantRow => ({
+      ...(MATCHED[0] as FilteredVariantWithStats),
+      cohortAc,
+      cohortAn,
+      cohortAf: cohortAc / cohortAn,
+    });
+    const renderOne = (aouAllAc: number, aouAllAn: number, matched: FilteredVariantRow) =>
+      render(
+        <ReviewView
+          cohortVariants={[{ ...ENRICHED, aouAllAc, aouAllAn }]}
+          filteredVariants={[matched]}
+          phenotypes={["Familial hypercholesterolemia"]}
+          participantCount={100}
+          ancestryBreakdown={ANCESTRY}
+        />,
+      );
+
+    // Nobody carries the allele, matched or otherwise.
+    renderOne(0, 24000, stats(0, 200));
+    expect(screen.getByRole("region", { name: /^Evidence/ })).toHaveTextContent(/—no carriers on either side/);
+    cleanup();
+
+    // Every allele is a carrier in both groups: not a ratio of 1.
+    renderOne(10, 10, stats(4, 4));
+    const evidence = screen.getByRole("region", { name: /^Evidence/ });
+    expect(evidence).toHaveTextContent(/—every allele is a carrier on both sides/);
+    expect(evidence).not.toHaveTextContent(/carrier on both sides.*95% CI/);
   });
 
   it("names several conditions as alternatives in the verdict sentence", () => {

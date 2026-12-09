@@ -615,9 +615,8 @@ function FrequencyCell({ af, ac, an }: { af: number; ac: number; an: number }) {
  * app's tooltip rather than a native title, which the browser holds back for a second.
  */
 function OddsRatioCell({ enrichment }: { enrichment: Comparison | null }) {
+  // No comparison, or an undetermined ratio (see summarizeVariant).
   if (!enrichment) return <NotAvailable />;
-  // As Review: with no carriers on either side the ratio is undetermined.
-  if (!enrichment.ci && enrichment.matchedAc === 0) return <span style={{ color: colors.textMuted }}>—</span>;
   return <OddsRatioValue enrichment={enrichment} />;
 }
 
