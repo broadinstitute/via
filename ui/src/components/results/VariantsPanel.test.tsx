@@ -397,39 +397,45 @@ describe("VariantsPanel", () => {
       expect(odds).toBeLessThan(headers.lastIndexOf("Max subpop"));
     });
 
-    /** The odds ratio's value: four cells right of the matched frequency (Hom, Het, P/LP in trans between). */
-    const oddsValue = (matchedAf: string) => {
+    /** The odds ratio's cell: four cells right of the matched frequency (Hom, Het, P/LP in trans between). */
+    const oddsCell = (matchedAf: string) => {
       let cell: HTMLElement = screen.getByText(matchedAf).closest("td")!;
       for (let i = 0; i < 4; i++) cell = cell.nextElementSibling as HTMLElement;
-      return cell.firstElementChild as HTMLElement;
+      return cell;
     };
 
-    it("colours the value as Review colours its verdict, with the interval in the hover", async () => {
+    it("names the interval in the header, as the frequency header names its counts", () => {
       renderPanel([IN_AOU_ONLY], [ENRICHED]);
-      const value = oddsValue("0.1224");
-      expect(value).toHaveStyle({ color: "#a32d2d" });
-      // The number is the cell's first text node; a visually hidden span after it carries the verdict
-      // and interval for screen readers, and the cell takes keyboard focus to show the tooltip.
-      expect(Number(value.firstChild!.textContent!.replace(/,/g, ""))).toBeGreaterThan(1);
-      expect(value).toHaveAttribute("tabindex", "0");
-      expect(value).toHaveTextContent(/— Enriched\. 95% CI [\d.,e-]+ – [\d.,e∞-]+$/);
+      expect(screen.getByRole("columnheader", { name: /^Odds ratio.*95% CI/ })).toBeInTheDocument();
+    });
 
-      fireEvent.mouseEnter(value);
+    it("colours the value as Review colours its verdict, with the interval beneath and in the hover", async () => {
+      renderPanel([IN_AOU_ONLY], [ENRICHED]);
+      const anchor = oddsCell("0.1224").firstElementChild as HTMLElement;
+      const [value, interval] = Array.from(anchor.children) as HTMLElement[];
+      expect(value).toHaveStyle({ color: "#a32d2d" });
+      expect(interval.textContent).toMatch(/^[\d.,e-]+ – [\d.,e∞-]+$/);
+      expect(interval).not.toHaveStyle({ color: "#a32d2d" });
+      expect(Number(value.textContent!.replace(/,/g, ""))).toBeGreaterThan(1);
+      // A visually hidden verdict follows for screen readers, and the cell takes keyboard focus to show the tooltip.
+      expect(anchor).toHaveAttribute("tabindex", "0");
+      expect(anchor).toHaveTextContent(/— Enriched$/);
+
+      fireEvent.mouseEnter(anchor);
       const tip = await screen.findByText(/^Enriched/);
       expect(tip.textContent).toMatch(/95% CI [\d.,e-]+ – [\d.,e∞-]+$/);
 
       // Too few matched alleles for an enrichment call: the ratio is shown, greyed.
       cleanup();
       renderPanel([IN_AOU_ONLY], [MATCHED]);
-      expect(oddsValue("0.0204")).not.toHaveStyle({ color: "#a32d2d" });
+      expect((oddsCell("0.0204").firstElementChild as HTMLElement).children[0]).not.toHaveStyle({ color: "#a32d2d" });
     });
 
     it("shows an undetermined ratio as unavailable, not as 1", () => {
       // Every allele is an alternate in both the matched group and the cohort: one possible table, no interval.
       const everyAllele = { ...IN_AOU_ONLY, aouAllAc: 10, aouAllAn: 10 };
       renderPanel([everyAllele], [{ ...MATCHED, cohortAc: 4, cohortAn: 4, cohortAf: 1 }]);
-      let cell: HTMLElement = screen.getByText("1.0000").closest("td")!;
-      for (let i = 0; i < 4; i++) cell = cell.nextElementSibling as HTMLElement;
+      const cell = oddsCell("1.0000");
       expect(cell).toHaveTextContent(/^—$/);
       expect(cell.querySelector("[data-not-available]")).not.toBeNull();
     });

@@ -112,6 +112,10 @@ const styles = {
     ...Style.table.headerCell,
     boxShadow: `inset 0 -1px 0 0 ${colors.border}`,
   },
+  headerRow: {
+    display: "inline-flex",
+    alignItems: "center",
+  },
   groupHeaderCell: {
     height: GROUP_HEADER_HEIGHT,
     boxShadow: "none",
@@ -209,9 +213,12 @@ const styles = {
     fontSize: 11,
     color: colors.textSecondary,
   },
-  // The header stays one line, naming both lines of the cell beneath it.
+  // The header's second line, under its name just as the counts or interval sit under the figure
+  // in the cell beneath. A block, so it stays in the label's own text flow (see InfoLabel).
   stackHeaderSecondary: {
-    marginLeft: 4,
+    display: "block",
+    marginTop: 2,
+    fontSize: 11,
     fontWeight: 500,
     color: colors.textMuted,
   },
@@ -611,8 +618,9 @@ function FrequencyCell({ af, ac, an }: { af: number; ac: number; an: number }) {
 /**
  * The odds ratio of matched participants against the rest of the cohort, in the ink of Review's
  * verdict for the variant (enriched red, depleted blue, similar and inconclusive greyed), so a
- * glance down the column reads like Review's rail. The verdict and the 95% interval are in the
- * app's tooltip rather than a native title, which the browser holds back for a second.
+ * glance down the column reads like Review's rail. The 95% interval sits beneath it, and with the
+ * verdict is repeated in the app's tooltip (not a native title, which the browser holds back for
+ * a second).
  */
 function OddsRatioCell({ enrichment }: { enrichment: Comparison | null }) {
   // No comparison, or an undetermined ratio (see summarizeVariant).
@@ -629,10 +637,11 @@ function OddsRatioValue({ enrichment }: { enrichment: Comparison }) {
     `${tone.word}\n${enrichment.ci ? `95% CI ${formatInterval(enrichment.ci)}` : "No confidence interval"}`,
   );
   return (
-    <span ref={ref} tabIndex={0} style={{ color: tone.ink, fontWeight: decisive ? 600 : undefined }} {...tooltip.anchorProps}>
-      {formatSig(enrichment.oddsRatio)}
+    <span ref={ref} tabIndex={0} style={styles.stack} {...tooltip.anchorProps}>
+      <span style={{ color: tone.ink, fontWeight: decisive ? 600 : undefined }}>{formatSig(enrichment.oddsRatio)}</span>
+      <span style={styles.stackSecondary}>{enrichment.ci ? formatInterval(enrichment.ci) : "no CI"}</span>
       <span style={Style.elements.visuallyHidden}>
-        {` — ${tone.word}. ${enrichment.ci ? `95% CI ${formatInterval(enrichment.ci)}` : "No confidence interval"}`}
+        {` — ${tone.word}`}
       </span>
       {tooltip.bubble}
     </span>
@@ -642,7 +651,7 @@ function OddsRatioValue({ enrichment }: { enrichment: Comparison }) {
 function FrequencyHeader({ tooltip }: { tooltip?: ReactNode }) {
   const label = (
     <>
-      AF<span style={styles.stackHeaderSecondary}>· AC / AN</span>
+      AF<span style={styles.stackHeaderSecondary}>AC / AN</span>
     </>
   );
   return tooltip ? <InfoLabel tooltip={tooltip}>{label}</InfoLabel> : <span>{label}</span>;
@@ -912,8 +921,8 @@ export default function VariantsPanel({
             id: "oddsRatio",
             enableSorting: hasPhenotypeFilter,
             header: () => (
-              <InfoLabel tooltip="Odds of carrying this allele among phenotype-matched participants over the odds among the rest of the cohort. Above 1 is more common in the matched group. The 95% interval is on hover. Coloured as in Review: red where the interval sits above 1, blue below 1.">
-                Odds ratio
+              <InfoLabel tooltip="Odds of carrying this allele among phenotype-matched participants over the odds among the rest of the cohort, with its 95% confidence interval beneath. Above 1 is more common in the matched group. Coloured as in Review: red where the interval sits above 1, blue below 1.">
+                Odds ratio<span style={styles.stackHeaderSecondary}>95% CI</span>
               </InfoLabel>
             ),
             cell: ({ row }) => <OddsRatioCell enrichment={enrichments.get(row.original.variant) ?? null} />,
@@ -1140,7 +1149,9 @@ export default function VariantsPanel({
                         >
                           {(header.column.id === PINNED_GROUP_ID || header.column.id === LAST_PINNED_COLUMN_ID) && seam}
                           {header.isPlaceholder ? null : (
-                            <>
+                            // A sortable header is a row of its label and the sort button, centred on each
+                            // other so the button sits mid-cell beside a label of one line or two.
+                            <span style={sortable ? styles.headerRow : undefined}>
                               {flexRender(header.column.columnDef.header, header.getContext())}
                               {sortable && (
                                 // The whole header cell sorts on click for mouse users; this button
@@ -1165,7 +1176,7 @@ export default function VariantsPanel({
                                   <SortIcon direction={sortDirection || "none"} size={11} aria-hidden="true" />
                                 </button>
                               )}
-                            </>
+                            </span>
                           )}
                         </th>
                       );
