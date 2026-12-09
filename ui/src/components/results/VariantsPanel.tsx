@@ -553,7 +553,7 @@ const UNPARSEABLE_GROUP: MissingGroup = {
   title: UNPARSEABLE_TITLE,
 };
 
-// The chevron takes its colour from its cell, which the row loop sets to the accent while the
+// The chevron takes its color from its cell, which the row loop sets to the accent while the
 // row is hovered or expanded: the affordance is easy to miss at rest, so it brightens wherever
 // the pointer is, not only when it's over the 16px button itself.
 const EXPAND_TOOLTIP = "Expand for ClinVar detail and population frequencies";
@@ -921,7 +921,7 @@ export default function VariantsPanel({
             id: "oddsRatio",
             enableSorting: hasPhenotypeFilter,
             header: () => (
-              <InfoLabel tooltip="Odds of carrying this allele among phenotype-matched participants over the odds among the rest of the cohort, with its 95% confidence interval beneath. Above 1 is more common in the matched group. Coloured as in Review: red where the interval sits above 1, blue below 1.">
+              <InfoLabel tooltip="Odds of carrying this allele among phenotype-matched participants over the odds among the rest of the cohort, with its 95% confidence interval beneath. Above 1 is more common in the matched group. Colored as in Review: red where the interval sits above 1, blue below 1.">
                 Odds ratio<span style={styles.stackHeaderSecondary}>95% CI</span>
               </InfoLabel>
             ),

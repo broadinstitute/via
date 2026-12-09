@@ -220,7 +220,7 @@ describe("ReviewView", () => {
     first.focus();
     fireEvent.keyDown(document, { key: "ArrowRight" });
     // The selected style's borderColor is replaced, not deleted, when the selection moves on;
-    // deleting it would leave the border in the text colour.
+    // deleting it would leave the border in the text color.
     expect(first.style.borderColor).toBe("transparent");
     expect(second).toHaveAttribute("aria-current", "true");
     expect(second).toHaveFocus();

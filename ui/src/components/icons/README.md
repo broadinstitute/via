@@ -2,7 +2,7 @@
 
 The UI's icon set: one component per icon, all drawn to the same rules so they read as one
 family at any size. Every icon goes through `baseIconProps` in `Icon.tsx`, which supplies the
-grid, the stroke and the colour; an icon file holds only its paths.
+grid, the stroke and the color; an icon file holds only its paths.
 
 Three drawings are deliberately not part of the set and keep their own SVG: the favicon
 (`public/favicon.svg`), `LensSpinner` and `PhenotypeFilterIllustration`. They are brand marks
@@ -57,7 +57,7 @@ and illustrations, not UI icons.
 
 ## Why these rules
 
-The set was reviewed in October 2026. Its contract (grid, stroke, colour) was already shared,
+The set was reviewed in October 2026. Its contract (grid, stroke, color) was already shared,
 but half the icons had been drawn a unit or two smaller than the rest, two used a corner radius
 of 1, three carried fills or private stroke weights, and the stroke weight was chosen by hand at
 each of 27 call sites. The rules above are what that review settled on, and the redraw that came

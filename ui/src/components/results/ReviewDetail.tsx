@@ -146,7 +146,7 @@ const styles = {
     alignItems: "center",
     gap: 2,
   },
-  // A soft, borderless tint, like a large version of a status pill: the colour and the glyph carry
+  // A soft, borderless tint, like a large version of a status pill: the color and the glyph carry
   // the verdict, so no outline is needed to set it apart.
   verdict: {
     display: "flex",

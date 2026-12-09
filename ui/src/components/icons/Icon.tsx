@@ -10,7 +10,7 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "viewBox" | "fi
 
 /**
  * The stroke weight for an icon drawn `size` px wide. A 2-unit stroke on the 24 grid is 1.3px at
- * 16px and under 1px at 11px, so small icons take a heavier stroke to hold their colour. Pass
+ * 16px and under 1px at 11px, so small icons take a heavier stroke to hold their color. Pass
  * `strokeWidth` only to break this on purpose.
  */
 export function strokeWidthFor(size: number): number {

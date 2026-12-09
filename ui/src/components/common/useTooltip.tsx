@@ -127,7 +127,7 @@ export interface TooltipAnchorProps {
 export interface TooltipHandle {
   /** Whether the bubble is showing. */
   open: boolean;
-  /** Whether the pointer is over the anchor, for an anchor that changes colour while it is. */
+  /** Whether the pointer is over the anchor, for an anchor that changes color while it is. */
   hovered: boolean;
   /** Whether the anchor has keyboard focus (not a click), for drawing a focus ring. */
   keyboardFocused: boolean;

@@ -114,7 +114,7 @@ const styles = {
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  // Quiet, in body ink: the glyph already carries the direction and its colour.
+  // Quiet, in body ink: the glyph already carries the direction and its color.
   railRatio: {
     flexShrink: 0,
     fontSize: 12,

@@ -34,7 +34,7 @@ const styles = {
     lineHeight: 1.2,
     whiteSpace: "nowrap",
     cursor: "pointer",
-    // No eased colour change: mid-fade, the option losing selection shows white text on a
+    // No eased color change: mid-fade, the option losing selection shows white text on a
     // near-white fill for a few frames, which reads as a flicker.
   },
   optionHover: {

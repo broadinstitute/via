@@ -40,7 +40,7 @@ const styles = {
   strong: {
     fontWeight: 700,
   },
-  // The bar's own ink, underlined: a link in a tinted bar that doesn't borrow the page's link colour.
+  // The bar's own ink, underlined: a link in a tinted bar that doesn't borrow the page's link color.
   link: {
     color: "inherit",
     fontWeight: 600,

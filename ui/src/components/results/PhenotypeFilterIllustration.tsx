@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
 import colors from "../../libs/colors";
 
-// The no-phenotype picture: every participant as a scatter of ancestry-coloured dots, falling
+// The no-phenotype picture: every participant as a scatter of ancestry-colored dots, falling
 // toward a dashed funnel where the phenotype filter would go, with an navy "+" on its rim, the
-// colour of the button beside it. Decorative; the text beside it carries the meaning.
+// color of the button beside it. Decorative; the text beside it carries the meaning.
 
 const VIEW_W = 220;
 const VIEW_H = 128;

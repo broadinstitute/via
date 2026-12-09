@@ -2,7 +2,7 @@
 // odds-ratio interval, and the verdict rule that reads them. Nothing here knows about variants,
 // rows or the screen; comparison.ts feeds it counts and takes back an Enrichment.
 //
-// One decision rule drives everything the screen shows -- the verdict, the rail's colour and its
+// One decision rule drives everything the screen shows -- the verdict, the rail's color and its
 // order: the 95% confidence interval of the odds ratio. A point estimate crossing a threshold is
 // never enough on its own, so a single allele against a near-zero cohort frequency reads as
 // inconclusive rather than as a hundredfold enrichment.

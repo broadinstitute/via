@@ -409,7 +409,7 @@ describe("VariantsPanel", () => {
       expect(screen.getByRole("columnheader", { name: /^Odds ratio.*95% CI/ })).toBeInTheDocument();
     });
 
-    it("colours the value as Review colours its verdict, with the interval beneath and in the hover", async () => {
+    it("colors the value as Review colors its verdict, with the interval beneath and in the hover", async () => {
       renderPanel([IN_AOU_ONLY], [ENRICHED]);
       const anchor = oddsCell("0.1224").firstElementChild as HTMLElement;
       const [value, interval] = Array.from(anchor.children) as HTMLElement[];
