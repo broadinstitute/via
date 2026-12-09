@@ -209,7 +209,7 @@ describe("maskSmallCounts", () => {
       expect(chrX("119", "20", "20")[1]).toBe("119");
     });
 
-    it("doesn't show the max subpopulation at all when an exact matched block holds every carrier", () => {
+    it("doesn't show the max subpopulation at all when the shown counts give the cohort's genotype split", () => {
       // Cohort-wide 40 / 400, all 40 alternate alleles in 20 matched homozygotes: every carrier in the
       // cohort is homozygous, so the subpopulation's AC is even. The max-AF floor leaves 18 or 19: 18.
       const subpop = { aou_max_subpop_ac: "18", aou_max_subpop_an: "180", aou_max_subpop_af: "0.100000" };
@@ -230,6 +230,14 @@ describe("maskSmallCounts", () => {
       // With 20 alternate alleles outside the group, nothing is known of how they split: both stand.
       expect(masked({ ...subpop, ...everyCarrier }, cohort("60", "600")).aou_max_subpop_ac).toBe("<20");
       expect(pick(masked({ ...exactSubpop, ...everyCarrier }, cohort("60", "600")), SUBPOP_COLUMNS)).toEqual(["20", "180", "0.111111"]);
+      // The mirror case: cohort-wide 80 / 400 leaves 40 alleles outside, all 40 alternate. Everyone
+      // outside is homozygous, and so is everyone inside, so an exact AC of 20 is exactly 10 people.
+      const quarterSubpop = { aou_max_subpop_ac: "20", aou_max_subpop_an: "100", aou_max_subpop_af: "0.200000" };
+      const noReferenceOutside = masked({ ...quarterSubpop, ...everyCarrier }, cohort("80", "400"));
+      expect(pick(noReferenceOutside, SUBPOP_COLUMNS)).toEqual(Array(3).fill("suppressed"));
+      expect(pick(noReferenceOutside, ["filtered_ac", "filtered_an", "n_homalt", "n_het"])).toEqual(["40", "360", "20", "0"]);
+      // 20 of each left outside: they could be heterozygotes, so the split isn't known and it stands.
+      expect(pick(masked({ ...quarterSubpop, ...everyCarrier }, cohort("60", "400")), SUBPOP_COLUMNS)).toEqual(["20", "100", "0.200000"]);
     });
 
     it("checks the public cohort-wide AN on its own when the cohort-wide AC is hidden", () => {

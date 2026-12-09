@@ -32,13 +32,15 @@
 // and the odds ratio, which is computed from both and would give a hidden one back, is suppressed.
 //
 // The two blocks describe groups whose overlap the file never gives, so they constrain each other
-// in one case only: an exact matched block holding every carrier in the cohort (no alternate
-// alleles outside it). Its genotype counts are then the whole cohort's, which says how every
-// population's carriers split. That can turn a subpopulation's AC into a count of its carriers:
-// with every carrier homozygous, an exact AC of 20 is exactly 10 people, and "<20" can only be
-// even. So then the max subpopulation isn't shown at all, exact or not. With any alternate
-// alleles outside the group there are 20 or more (fewer is an anchor), split in ways the file
-// doesn't say.
+// only through the cohort's genotype split: how many carriers are homozygous and how many not.
+// That can turn a subpopulation's AC into a count of its carriers: with no heterozygotes anywhere,
+// an exact AC of 20 is exactly 10 people, and "<20" can only be even. An exact matched block gives
+// the split inside the group. Outside it, with A alternate and R reference alleles left over from
+// the public cohort-wide counts, the heterozygotes can number anything from 0 to the smaller of A
+// and R, unless one of them is 0: no alternate alleles (no carriers outside) or no reference
+// alleles (everyone outside homozygous). A or R of 1 to 19 is an anchor, which hides the matched
+// block. So in those two cases only, the cohort's whole split is known, and the max subpopulation
+// isn't shown at all, exact or not. (On chrX, men outside add more ways to split, not fewer.)
 //
 // Only All of Us figures are masked; gnomAD's are public and stay exact.
 
@@ -267,8 +269,8 @@ export function maskSmallCounts(
   const matchedColumns = [...Object.values(MATCHED), ...ODDS_RATIO];
   const { ac, an, hom, het, inTrans } = MATCHED;
   const matched = read({ ac, an, hom, het, inTrans }, ["inTrans"]) as MatchedCounts | "absent" | null;
-  /** Whether the matched block is shown exactly and holds every cohort-wide carrier (see the header). */
-  let matchedHoldsEveryCarrier = false;
+  /** Whether the shown counts give the whole cohort's genotype split (see the header). */
+  let matchedGivesCohortSplit = false;
   if (matched === null) {
     write(matchedColumns, SUPPRESSED);
   } else if (matched !== "absent") {
@@ -276,7 +278,10 @@ export function maskSmallCounts(
       // Exact, but the odds ratio is computed from the cohort-wide counts: without public ones, it
       // would give a hidden one back.
       if (!bothPublic(cohort)) write(ODDS_RATIO, SUPPRESSED);
-      matchedHoldsEveryCarrier = cohort.ac !== null && cohort.ac === matched.ac;
+      // No alternate alleles outside the group, or (with both counts public) no reference alleles.
+      const noAlternateOutside = cohort.ac !== null && cohort.ac === matched.ac;
+      const noReferenceOutside = cohort.ac !== null && cohort.an !== null && cohort.an - matched.an === cohort.ac - matched.ac;
+      matchedGivesCohortSplit = noAlternateOutside || noReferenceOutside;
     } else if (
       isSmall(matched.ac, LIMIT) &&
       matched.an >= ALLELE_NUMBER_LIMIT &&
@@ -298,7 +303,7 @@ export function maskSmallCounts(
   // The max-subpopulation block.
   const subpopColumns = Object.values(SUBPOP);
   const subpop = read({ ac: SUBPOP.ac, an: SUBPOP.an }) as SubpopCounts | "absent" | null;
-  if (subpop === null || (subpop !== "absent" && matchedHoldsEveryCarrier)) {
+  if (subpop === null || (subpop !== "absent" && matchedGivesCohortSplit)) {
     // Unreadable, or the matched block gives the cohort's genotype split (see the header).
     write(subpopColumns, SUPPRESSED);
   } else if (subpop !== "absent" && anySmall(SUBPOP_ANCHORS, subpop, cohort)) {
