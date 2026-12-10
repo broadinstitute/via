@@ -218,7 +218,7 @@ python3 data/synthetic/generators/generate_vid_to_participant_mapping_base_synth
 Run after the VAT and condition lookup generators, with the same `--seed`.
 
 - Only variants in the VAT get a row, and only if someone carries them. **chrY is included even
-  though the app doesn't support it yet,** because the underlying data exists. Only males carry
+  though the app doesn't support it,** because the underlying data exists. Only males carry
   (hemizygous) and only males have a call there. That is an assumption about the real function,
   and the chrY pseudoautosomal regions aren't modeled.
 - A use case variant with `matched` counts has exactly those carrier and homozygote counts among its
