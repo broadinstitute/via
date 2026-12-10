@@ -87,11 +87,12 @@ describe("buildVariantsTsv", () => {
   });
 
   it("checks against the cohort-wide counts, which it doesn't include", () => {
-    // 50 − 40 = 10 alternate alleles outside the matched group.
-    const cohort: AnnotatedCohortVariant = { ...IN_AOU_ONLY, aouAllAc: 50, aouAllAn: 24000 };
-    const matched: FilteredVariantRow = { ...MATCHED, cohortAc: 40, cohortAn: 1000, cohortAf: 0.04, heterozygotes: 40 };
-    const { header, rows } = exported([cohort], [matched]);
-    expect(rows[0]).toMatchObject({ filtered_ac: "suppressed", n_het: "suppressed" });
+    // The max subpopulation's AF is at least the cohort-wide 220 / 24000, so with AN 2000 its AC is
+    // at least 18.3: "<20" could only be 19. At 200 / 24000 it could be 17 to 19.
+    const subpop = (aouAllAc: number): AnnotatedCohortVariant => ({ ...IN_AOU_ONLY, aouAc: 19, aouAf: 0.0095, aouAllAc, aouAllAn: 24000 });
+    expect(exported([subpop(220)], [MATCHED]).rows[0].aou_max_subpop_ac).toBe("suppressed");
+    const { header, rows } = exported([subpop(200)], [MATCHED]);
+    expect(rows[0].aou_max_subpop_ac).toBe("<20");
     expect(header).not.toContain("aou_all_ac");
     expect(header).not.toContain("aou_all_an");
   });

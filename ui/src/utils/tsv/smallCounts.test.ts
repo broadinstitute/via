@@ -125,16 +125,8 @@ describe("maskSmallCounts", () => {
       // 21 + 60 carriers: AN / 2 − 81.
       { anchor: "called participants without the variant", block: "matched", at: { 19: [{ filtered_an: "200" }], 20: [{ filtered_an: "202" }], 0: [{ filtered_an: "162" }] } },
       { anchor: "matched allele number", block: "matched", at: { 19: [{ filtered_an: "39", filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0" }], 20: [{ filtered_an: "40", filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0" }], 0: [{ filtered_an: "0", filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0" }] } },
-      { anchor: "alternate alleles outside the matched group", block: "matched", at: { 19: [{}, cohort("121", "48000")], 20: [{}, cohort("122", "48000")], 0: [{}, cohort("102", "48000")] } },
-      // (cohort AN − 1000) − (cohort AC − 102), with cohort AC 47083.
-      { anchor: "reference alleles outside the matched group", block: "matched", at: { 19: [{}, cohort("47083", "48000")], 20: [{}, cohort("47083", "48001")], 0: [{}, cohort("47083", "47981")] } },
-      { anchor: "participants called outside the matched group", block: "matched", at: { 19: [{}, cohort("102", "1038")], 20: [{}, cohort("102", "1040")], 0: [{}, cohort("102", "1000")] } },
       { anchor: "subpopulation allele number", block: "subpop", at: { 19: [{ aou_max_subpop_an: "39", aou_max_subpop_ac: "0" }], 20: [{ aou_max_subpop_an: "40", aou_max_subpop_ac: "0" }], 0: [{ aou_max_subpop_an: "0", aou_max_subpop_ac: "0" }] } },
       { anchor: "subpopulation reference alleles", block: "subpop", at: { 19: [{ aou_max_subpop_an: "100", aou_max_subpop_ac: "81" }], 20: [{ aou_max_subpop_an: "100", aou_max_subpop_ac: "80" }], 0: [{ aou_max_subpop_an: "100", aou_max_subpop_ac: "100" }] } },
-      { anchor: "alternate alleles outside the max subpopulation", block: "subpop", at: { 19: [{}, cohort("43", "48000")], 20: [{}, cohort("44", "48000")], 0: [{}, cohort("24", "48000")] } },
-      // (cohort AN − 2000) − (cohort AC − 24), with cohort AC 5000.
-      { anchor: "reference alleles outside the max subpopulation", block: "subpop", at: { 19: [{}, cohort("5000", "6995")], 20: [{}, cohort("5000", "6996")], 0: [{}, cohort("5000", "6976")] } },
-      { anchor: "participants called outside the max subpopulation", block: "subpop", at: { 19: [{}, cohort("24", "2038")], 20: [{}, cohort("24", "2040")], 0: [{}, cohort("24", "2000")] } },
     ];
 
     it.each(cases)("$anchor", ({ block, at }) => {
@@ -165,21 +157,17 @@ describe("maskSmallCounts", () => {
       expect(pick(inTrans("19"), MATCHED_COLUMNS)).toEqual(pick(inTrans("20"), MATCHED_COLUMNS));
     });
 
-    it("hides the matched block when 1 reference allele is left outside it", () => {
-      // 300 homozygotes and 201 heterozygotes: AC 801 of 1800. Outside, (2000 − 1800) − (1000 − 801) = 1.
-      const result = masked(
-        { filtered_ac: "801", filtered_an: "1800", n_homalt: "300", n_het: "201", clinvar_plp_in_trans: "25" },
-        cohort("1000", "2000"),
-      );
-      expect(pick(result, MATCHED_COLUMNS)).toEqual(Array(9).fill("suppressed"));
-    });
-
-    it("gives the same row for every AC the hiding could stand for, so which rule fired tells nothing", () => {
-      // 480 heterozygotes of 500 called, cohort-wide AC 499: 19 alternate alleles outside. 481 would
-      // instead leave 19 called without the variant; both now read the same.
-      const heterozygotes = (het: string) =>
-        maskSmallCounts(HEADER, row({ n_het: het, filtered_ac: het, n_homalt: "0", clinvar_plp_in_trans: "0" }), cohort("499", "2000"));
-      expect(heterozygotes("480")).toEqual(heterozygotes("481"));
+    it("doesn't check what's left outside a group once its counts are taken from the cohort's", () => {
+      // A team decision: 121 − 102 = 19 alternate alleles outside the matched group, and 139 − 120 =
+      // 19 outside the max subpopulation, but both blocks are shown.
+      const result = masked({}, cohort("121", "48000"));
+      expect(pick(result, ["filtered_ac", "filtered_an", "n_homalt", "n_het"])).toEqual(["102", "1000", "21", "60"]);
+      const subpop = { aou_max_subpop_ac: "120", aou_max_subpop_an: "10000", aou_max_subpop_af: "0.012000" };
+      expect(pick(masked(subpop, cohort("139", "48000")), SUBPOP_COLUMNS)).toEqual(["120", "10000", "0.012000"]);
+      // The same for reference alleles, (1119 − 1000) − (202 − 102) = 19, and participants called
+      // outside, (1038 − 1000) / 2 = 19.
+      expect(masked({}, cohort("202", "1119")).filtered_ac).toBe("102");
+      expect(masked({}, cohort("102", "1038")).filtered_ac).toBe("102");
     });
   });
 
@@ -238,22 +226,13 @@ describe("maskSmallCounts", () => {
       expect(pick(noReferenceOutside, ["filtered_ac", "filtered_an", "n_homalt", "n_het"])).toEqual(["40", "360", "20", "0"]);
       // 20 of each left outside: they could be heterozygotes, so the split isn't known and it stands.
       expect(pick(masked({ ...quarterSubpop, ...everyCarrier }, cohort("60", "400")), SUBPOP_COLUMNS)).toEqual(["20", "100", "0.200000"]);
-    });
-
-    it("checks the public cohort-wide AN on its own when the cohort-wide AC is hidden", () => {
-      // Cohort-wide AC 5 isn't public, but AN 1000 is: (1000 − 990) / 2 = 5 participants called outside.
-      const noCarriers = { filtered_ac: "0", n_homalt: "0", n_het: "0", clinvar_plp_in_trans: "0", filtered_af: "0.0000" };
-      expect(pick(masked({ ...noCarriers, filtered_an: "990" }, cohort("5", "1000")), MATCHED_COLUMNS)).toEqual(Array(9).fill("suppressed"));
-      // 20 outside is allowed; the odds ratio still goes, since it's computed from the hidden AC.
-      expect(masked({ ...noCarriers, filtered_an: "960" }, cohort("5", "1000"))).toMatchObject({
-        filtered_an: "960",
-        filtered_ac: "0",
-        odds_ratio: "suppressed",
-      });
-      // The same for the max subpopulation, where it decides between "<20" and suppressing it.
-      const subpop = (an: string) => pick(masked({ aou_max_subpop_ac: "5", aou_max_subpop_an: an }, cohort("5", "1000")), SUBPOP_COLUMNS);
-      expect(subpop("990")).toEqual(Array(3).fill("suppressed"));
-      expect(subpop("960")).toEqual(["<20", "960", "<0.020834"]);
+      // One alternate allele outside can only be one heterozygote, so the split is known again. Two
+      // could be one homozygote or two heterozygotes, so it stands.
+      expect(pick(masked({ ...exactSubpop, ...everyCarrier }, cohort("41", "400")), SUBPOP_COLUMNS)).toEqual(Array(3).fill("suppressed"));
+      expect(pick(masked({ ...exactSubpop, ...everyCarrier }, cohort("42", "400")), SUBPOP_COLUMNS)).toEqual(["20", "180", "0.111111"]);
+      // The same with one reference allele outside: 41 alleles, 40 of them alternate.
+      expect(pick(masked({ ...quarterSubpop, ...everyCarrier }, cohort("80", "401")), SUBPOP_COLUMNS)).toEqual(Array(3).fill("suppressed"));
+      expect(pick(masked({ ...quarterSubpop, ...everyCarrier }, cohort("80", "402")), SUBPOP_COLUMNS)).toEqual(["20", "100", "0.200000"]);
     });
 
     it("counts the max subpopulation's AF as at least the cohort-wide AF", () => {
@@ -262,11 +241,6 @@ describe("maskSmallCounts", () => {
       expect(pick(subpop("190"), SUBPOP_COLUMNS)).toEqual(Array(3).fill("suppressed"));
       // With AN 180 it's at least 18: 18 or 19, so "<20" stands.
       expect(pick(subpop("180"), SUBPOP_COLUMNS)).toEqual(["<20", "180", "<0.111112"]);
-    });
-
-    it("suppresses it when a count it can't change is small", () => {
-      // (1030 − 1000) / 2 = 15 participants outside, whatever the AC.
-      expect(masked({ ...nineteen, filtered_an: "1000" }, cohort("100", "1030")).filtered_ac).toBe("suppressed");
     });
   });
 
@@ -379,8 +353,6 @@ describe("maskSmallCounts", () => {
             ["homozygotes", hom],
             ["heterozygotes", het],
             ["called without", Math.ceil(an / 2 - hom - het)],
-            ...(acPublic ? ([["alternate outside", cohortAc - ac], ["reference outside", cohortAn - an - (cohortAc - ac)]] as [string, number][]) : []),
-            ["called outside", Math.ceil((cohortAn - an) / 2)],
           ]).map((pin) => `cohort ${cohortAc}/${cohortAn}: ${pin}`),
         );
       }
@@ -388,14 +360,14 @@ describe("maskSmallCounts", () => {
     }
 
     it("from the matched block", () => {
-      // A small cohort reaches each limit: AN 40, AC 20, and 20 left over. 5 and 19 aren't public:
-      // there, the reader knows only the cohort-wide AN.
+      // A small cohort reaches each limit: AN 40, AC 20, and a cohort-wide AC that pins the AC. 5 and
+      // 19 aren't public: there, the reader knows nothing of the cohort-wide AC.
       expect(matchedPins([0, 5, 19, 20, 21, 22, 40, 43, 44, 63, 64].map((cohortAc) => ({ cohortAc, cohortAn: 64, maxAn: 64 })))).toEqual([]);
     });
 
     it("from inside the matched block, odd chrX ANs included", () => {
-      // In the small cohort, most groups of AN 26 or more leave under 20 people outside and are hidden
-      // for that. A bigger one, with its AC hidden so only its AN counts, reaches what's inside the group.
+      // Bigger groups than the small cohort allows, up to AN 90, with the cohort-wide AC hidden so
+      // nothing outside narrows what's inside.
       expect(matchedPins([{ cohortAc: 5, cohortAn: 130, maxAn: 90 }])).toEqual([]);
     });
 
@@ -438,8 +410,6 @@ describe("maskSmallCounts", () => {
             ["AC", ac],
             ["AN", an, 40],
             ["reference", an - ac],
-            ...(acPublic ? ([["alternate outside", cohortAc - ac], ["reference outside", cohortAn - an - (cohortAc - ac)]] as [string, number][]) : []),
-            ["called outside", Math.ceil((cohortAn - an) / 2)],
           ]).map((pin) => `cohort ${cohortAc}/${cohortAn}: ${pin}`),
         );
       }

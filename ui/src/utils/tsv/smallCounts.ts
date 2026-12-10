@@ -10,10 +10,9 @@
 // max subpopulation. Each block is shown in one of three ways, never a mix:
 //
 // - Exact, when none of its anchor counts is small. The anchors (MATCHED_ANCHORS,
-//   SUBPOP_ANCHORS) are every participant or allele count a reader could work out from the block
-//   and the public cohort-wide counts: the cells of the genotype table, inside the group and out.
-//   A count missing from that list is the only way an exact block can leak, so it's kept short
-//   and checked whole rather than rule by rule.
+//   SUBPOP_ANCHORS) are every participant or allele count a reader could work out about the group
+//   from the block: the cells of its genotype table. A count missing from that list is the only
+//   way an exact block can leak, so it's kept short and checked whole rather than rule by rule.
 // - Small AC, when the block's AC is 1 to 19 and its AN is shown. The AC reads "<20", as do the
 //   genotype counts that make it up, and the AN stays exact, so the AF is given as "<" 20 / AN and
 //   the odds ratio as the range AC = 1 to 19 spans. Before that's allowed, readerCanPin plays the
@@ -26,21 +25,23 @@
 //   would say the AN is 0.) Computed figures in a small-AC block are overwritten the same way.
 //
 // The cohort-wide counts (COHORT_WIDE) aren't in the file but are public when they're 20 or more
-// (40 for the AN), so the caller passes them in and the outside-the-group anchors use them. Each
-// is public on its own: a cohort-wide AC of 5 is hidden, but the AN beside it isn't, and the
-// participants called outside the group need only the AN. A hidden one can't be worked against,
-// and the odds ratio, which is computed from both and would give a hidden one back, is suppressed.
+// (40 for the AN), so the caller passes them in. They tell a reader things about the group: its AC
+// can't be more than the cohort's, and the max subpopulation's AF can't be less. They're not
+// anchors themselves: what's left outside the group once its counts are taken from the cohort's
+// isn't checked (a team decision, December 2026), so 44 cohort-wide beside 36 in the max
+// subpopulation shows both. Each is public on its own: a cohort-wide AC of 5 is hidden, but the AN
+// beside it isn't. A hidden one can't be worked against, and the odds ratio, which is computed
+// from both and would give a hidden one back, is suppressed.
 //
 // The two blocks describe groups whose overlap the file never gives, so they constrain each other
 // only through the cohort's genotype split: how many carriers are homozygous and how many not.
 // That can turn a subpopulation's AC into a count of its carriers: with no heterozygotes anywhere,
 // an exact AC of 20 is exactly 10 people, and "<20" can only be even. An exact matched block gives
 // the split inside the group. Outside it, with A alternate and R reference alleles left over from
-// the public cohort-wide counts, the heterozygotes can number anything from 0 to the smaller of A
-// and R, unless one of them is 0: no alternate alleles (no carriers outside) or no reference
-// alleles (everyone outside homozygous). A or R of 1 to 19 is an anchor, which hides the matched
-// block. So in those two cases only, the cohort's whole split is known, and the max subpopulation
-// isn't shown at all, exact or not. (On chrX, men outside add more ways to split, not fewer.)
+// the public cohort-wide counts, the heterozygotes number A, A − 2, A − 4 and so on, down to 0 or
+// 1, and no more than R: at least two ways to split unless A or R is 0 or 1. In those cases the
+// cohort's whole split is known, and the max subpopulation isn't shown at all, exact or not. (On
+// chrX, men outside add more ways to split, not fewer.)
 //
 // Only All of Us figures are masked; gnomAD's are public and stay exact.
 
@@ -79,7 +80,7 @@ export const MASKED_COLUMNS: readonly string[] = [...Object.values(MATCHED), ...
 
 /**
  * The cohort-wide counts, each null unless it's public. They're public independently: a cohort-wide
- * AC of 5 is hidden, but the AN beside it is still public, and checks that need only the AN use it.
+ * AC of 5 is hidden, but the AN beside it is still public.
  */
 interface Cohort {
   ac: number | null;
@@ -107,31 +108,8 @@ interface SubpopCounts {
 interface Anchor<T> {
   name: string;
   limit: number;
-  /** Null when it can't be worked out, e.g. without public cohort-wide counts. */
-  count: (counts: T, cohort: Cohort) => number | null;
-}
-
-/** Outside the group: what's left of the cohort-wide counts once the group's are taken away. */
-function outsideAnchors<T extends { ac: number; an: number }>(group: string): Anchor<T>[] {
-  return [
-    {
-      name: `alternate alleles outside the ${group}`,
-      limit: LIMIT,
-      count: (c, cohort) => (cohort.ac === null ? null : cohort.ac - c.ac),
-    },
-    {
-      // Few of them means few participants there without two copies (1 is one heterozygote).
-      name: `reference alleles outside the ${group}`,
-      limit: LIMIT,
-      count: (c, cohort) => (cohort.ac === null || cohort.an === null ? null : cohort.an - c.an - (cohort.ac - c.ac)),
-    },
-    {
-      // Half the alleles, rounded up so one allele (a man on chrX) counts as a person.
-      name: `participants called outside the ${group}`,
-      limit: LIMIT,
-      count: (c, cohort) => (cohort.an === null ? null : Math.ceil((cohort.an - c.an) / 2)),
-    },
-  ];
+  /** Null when it can't be worked out, e.g. an in-trans count the export doesn't have. */
+  count: (counts: T) => number | null;
 }
 
 const MATCHED_ANCHORS: readonly Anchor<MatchedCounts>[] = [
@@ -145,7 +123,6 @@ const MATCHED_ANCHORS: readonly Anchor<MatchedCounts>[] = [
   { name: "called participants without the variant", limit: LIMIT, count: (c) => Math.ceil(c.an / 2 - c.hom - c.het) },
   { name: "heterozygotes with a P/LP variant in trans", limit: LIMIT, count: (c) => c.inTrans },
   { name: "heterozygotes without one", limit: LIMIT, count: (c) => (c.inTrans === null ? null : c.het - c.inTrans) },
-  ...outsideAnchors<MatchedCounts>("matched group"),
 ];
 
 const SUBPOP_ANCHORS: readonly Anchor<SubpopCounts>[] = [
@@ -153,13 +130,12 @@ const SUBPOP_ANCHORS: readonly Anchor<SubpopCounts>[] = [
   { name: "subpopulation allele number", limit: ALLELE_NUMBER_LIMIT, count: (c) => c.an },
   // Carried by between half that many participants and that many.
   { name: "subpopulation reference alleles", limit: LIMIT, count: (c) => c.an - c.ac },
-  ...outsideAnchors<SubpopCounts>("max subpopulation"),
 ];
 
 const isSmall = (count: number | null, limit: number) => count !== null && count >= 1 && count < limit;
 
-function anySmall<T>(anchors: readonly Anchor<T>[], counts: T, cohort: Cohort): boolean {
-  return anchors.some(({ count, limit }) => isSmall(count(counts, cohort), limit));
+function anySmall<T>(anchors: readonly Anchor<T>[], counts: T): boolean {
+  return anchors.some(({ count, limit }) => isSmall(count(counts), limit));
 }
 
 /**
@@ -168,10 +144,10 @@ function anySmall<T>(anchors: readonly Anchor<T>[], counts: T, cohort: Cohort): 
  * it's small. The candidates can be a little narrower than a real reader's (the AN / 2 limit on
  * participants errs on chrX), which only makes this suppress more; with none left, it suppresses.
  */
-function readerCanPin<T>(candidates: readonly T[], anchors: readonly Anchor<T>[], cohort: Cohort): boolean {
+function readerCanPin<T>(candidates: readonly T[], anchors: readonly Anchor<T>[]): boolean {
   if (candidates.length === 0) return true;
   return anchors.some(({ count, limit }) => {
-    const values = new Set(candidates.map((candidate) => count(candidate, cohort)));
+    const values = new Set(candidates.map((candidate) => count(candidate)));
     const [value] = values;
     return values.size === 1 && isSmall(value, limit);
   });
@@ -274,18 +250,18 @@ export function maskSmallCounts(
   if (matched === null) {
     write(matchedColumns, SUPPRESSED);
   } else if (matched !== "absent") {
-    if (!anySmall(MATCHED_ANCHORS, matched, cohort)) {
+    if (!anySmall(MATCHED_ANCHORS, matched)) {
       // Exact, but the odds ratio is computed from the cohort-wide counts: without public ones, it
       // would give a hidden one back.
       if (!bothPublic(cohort)) write(ODDS_RATIO, SUPPRESSED);
-      // No alternate alleles outside the group, or (with both counts public) no reference alleles.
-      const noAlternateOutside = cohort.ac !== null && cohort.ac === matched.ac;
-      const noReferenceOutside = cohort.ac !== null && cohort.an !== null && cohort.an - matched.an === cohort.ac - matched.ac;
-      matchedGivesCohortSplit = noAlternateOutside || noReferenceOutside;
+      // At most 1 alternate allele outside the group, or (with both counts public) 1 reference allele.
+      const alternateOutside = cohort.ac === null ? null : cohort.ac - matched.ac;
+      const referenceOutside = alternateOutside === null || cohort.an === null ? null : cohort.an - matched.an - alternateOutside;
+      matchedGivesCohortSplit = [alternateOutside, referenceOutside].some((count) => count === 0 || count === 1);
     } else if (
       isSmall(matched.ac, LIMIT) &&
       matched.an >= ALLELE_NUMBER_LIMIT &&
-      !readerCanPin(matchedCandidates(matched, cohort), MATCHED_ANCHORS, cohort)
+      !readerCanPin(matchedCandidates(matched, cohort), MATCHED_ANCHORS)
     ) {
       // Zeros stay, and so does an in-trans count the export doesn't have.
       for (const column of [MATCHED.ac, MATCHED.hom, MATCHED.het, MATCHED.inTrans]) {
@@ -306,11 +282,11 @@ export function maskSmallCounts(
   if (subpop === null || (subpop !== "absent" && matchedGivesCohortSplit)) {
     // Unreadable, or the matched block gives the cohort's genotype split (see the header).
     write(subpopColumns, SUPPRESSED);
-  } else if (subpop !== "absent" && anySmall(SUBPOP_ANCHORS, subpop, cohort)) {
+  } else if (subpop !== "absent" && anySmall(SUBPOP_ANCHORS, subpop)) {
     if (
       isSmall(subpop.ac, LIMIT) &&
       subpop.an >= ALLELE_NUMBER_LIMIT &&
-      !readerCanPin(subpopCandidates(subpop, cohort), SUBPOP_ANCHORS, cohort)
+      !readerCanPin(subpopCandidates(subpop, cohort), SUBPOP_ANCHORS)
     ) {
       write([SUBPOP.ac], SMALL);
       write([SUBPOP.af], `<${roundUp(LIMIT / subpop.an, 6)}`);
