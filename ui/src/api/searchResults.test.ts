@@ -69,7 +69,6 @@ describe("fetchSearchResults", () => {
           homozygotes: null,
           heterozygotes: null,
           clinvarPlpInTrans: null,
-          afRatio: null,
         },
         { variant: "1-5-A-G", gene: null, consequence: null, hasStats: false, unsupportedReason: null },
       ],

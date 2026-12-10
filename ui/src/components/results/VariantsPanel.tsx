@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { flexRender, type SortingState } from "@tanstack/react-table";
 import {
@@ -16,11 +16,12 @@ import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
 import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
 import { describeAlternatives } from "../../utils/phenotypes";
 import { isParseableVariant } from "../../utils/variants";
+import { buildVariantsTsv } from "../../utils/tsv/variantsTsv";
 import { AOU_SUBPOP_CODES, GNOMAD_SUBPOP_CODES } from "../../utils/subpopulations";
 import Clickable from "../common/Clickable";
 import AllOfUs from "../common/AllOfUs";
 import InfoLabel from "../common/InfoLabel";
-import { ChevronRightIcon, CompareIcon, EyeOffIcon, SortIcon, UserIcon } from "../icons";
+import { ChevronRightIcon, CompareIcon, DownloadIcon, EyeOffIcon, SortIcon, UserIcon } from "../icons";
 import ClinvarBadge from "../elements/ClinvarBadge";
 import PlofBadge from "../elements/PlofBadge";
 import NotAvailable from "../elements/NotAvailable";
@@ -613,73 +614,38 @@ function FrequencyHeader({ tooltip }: { tooltip?: ReactNode }) {
   return tooltip ? <InfoLabel tooltip={tooltip}>{label}</InfoLabel> : <span>{label}</span>;
 }
 
-/** Every column's value for one row, in table order, for the TSV export. */
-function rowToTsvValues(row: MergedVariantRow): string[] {
-  const { cohort } = row;
-  const stats = row.matched;
-  const na = "n/a";
-  const cohortValues = cohort.annotated
-    ? [
-        cohort.gene,
-        cohort.consequence,
-        cohort.proteinChange,
-        cohort.aouSubpopulation ?? na,
-        cohort.aouAf !== null ? cohort.aouAf.toFixed(6) : na,
-        cohort.aouAc !== null ? String(cohort.aouAc) : na,
-        cohort.aouAn !== null ? String(cohort.aouAn) : na,
-        cohort.gnomadSubpopulation ?? na,
-        cohort.gnomadAf !== null ? cohort.gnomadAf.toFixed(6) : na,
-        cohort.gnomadAc !== null ? String(cohort.gnomadAc) : na,
-        cohort.gnomadAn !== null ? String(cohort.gnomadAn) : na,
-      ]
-    : Array(11).fill(na);
-  const annotationValues = cohort.annotated
-    ? [
-        cohort.clinvarSignificance ?? na,
-        cohort.clinvarStars !== null ? String(cohort.clinvarStars) : na,
-        String(cohort.spliceAi),
-        cohort.plof ?? na,
-      ]
-    : Array(4).fill(na);
-  const matchedValues = stats
-    ? [
-        String(stats.cohortAc),
-        String(stats.cohortAn),
-        stats.cohortAf.toFixed(4),
-        String(stats.homozygotes),
-        String(stats.heterozygotes),
-        String(stats.clinvarPlpInTrans),
-        `${stats.afRatio.toFixed(1)}x`,
-      ]
-    : Array(7).fill(na);
-  return [row.variant, ...cohortValues, ...matchedValues, ...annotationValues];
-}
+const EXPORT_NOTE = (
+  <>
+    In the exported file, values that reveal counts of 1 to 19 participants will be obfuscated or display ranges, per the{" "}
+    <AllOfUs /> data dissemination policy.
+  </>
+);
 
-const TSV_HEADER = [
-  "variant",
-  "gene",
-  "consequence",
-  "protein_change",
-  "aou_max_subpop",
-  "aou_max_subpop_af",
-  "aou_max_subpop_ac",
-  "aou_max_subpop_an",
-  "gnomad_max_subpop",
-  "gnomad_max_subpop_af",
-  "gnomad_max_subpop_ac",
-  "gnomad_max_subpop_an",
-  "filtered_ac",
-  "filtered_an",
-  "filtered_af",
-  "n_homalt",
-  "n_het",
-  "clinvar_plp_in_trans",
-  "af_ratio",
-  "clinvar_significance",
-  "clinvar_stars",
-  "spliceai",
-  "plof",
-];
+/** The table's Export TSV button, with a note on obfuscation. */
+function ExportButton({ onExport }: { onExport: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const descriptionId = useId();
+  const tooltip = useTooltip(ref, EXPORT_NOTE, "left");
+  return (
+    <>
+      <Clickable
+        ref={ref}
+        style={Style.buttons.primary}
+        hoverStyle={Style.buttons.primaryHover}
+        aria-describedby={descriptionId}
+        {...tooltip.anchorProps}
+        onClick={onExport}
+      >
+        <DownloadIcon size={14} aria-hidden="true" />
+        Export TSV
+        {tooltip.bubble}
+      </Clickable>
+      <span id={descriptionId} style={Style.elements.visuallyHidden}>
+        {EXPORT_NOTE}
+      </span>
+    </>
+  );
+}
 
 function downloadTsv(filename: string, contents: string) {
   const blob = new Blob([contents], { type: "text/tab-separated-values" });
@@ -1055,8 +1021,8 @@ export default function VariantsPanel({
   });
 
   function handleExport() {
-    const lines = rows.map((row) => rowToTsvValues(row).join("\t"));
-    downloadTsv("variant_results.tsv", [TSV_HEADER.join("\t"), ...lines].join("\n") + "\n");
+    // Small All of Us counts can't leave the workspace exactly; buildVariantsTsv masks every row.
+    downloadTsv("variant_results.tsv", buildVariantsTsv(rows));
   }
 
   const bodyRows = table.getRowModel().rows;
@@ -1081,9 +1047,7 @@ export default function VariantsPanel({
       headerRight={
         <div style={styles.headerRight}>
           <span style={styles.sub}>Showing {rows.length} results</span>
-          <Clickable style={Style.buttons.primary} hoverStyle={Style.buttons.primaryHover} onClick={handleExport}>
-            Export TSV
-          </Clickable>
+          <ExportButton onExport={handleExport} />
         </div>
       }
     >

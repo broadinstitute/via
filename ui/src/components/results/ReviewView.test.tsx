@@ -66,7 +66,6 @@ const MATCHED: FilteredVariantRow[] = [
     homozygotes: 0,
     heterozygotes: 6,
     clinvarPlpInTrans: 1,
-    afRatio: 25,
     unsupportedReason: null,
   },
   {
@@ -80,7 +79,6 @@ const MATCHED: FilteredVariantRow[] = [
     homozygotes: 0,
     heterozygotes: 3,
     clinvarPlpInTrans: 0,
-    afRatio: 1,
     unsupportedReason: null,
   },
   { variant: "7-55181378-G-A", gene: null, consequence: null, hasStats: false, unsupportedReason: null },

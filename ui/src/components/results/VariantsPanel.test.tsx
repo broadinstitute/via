@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnnotatedCohortVariant, CohortVariantRow, FilteredVariantRow } from "../../types/results";
 import VariantsPanel from "./VariantsPanel";
+import { mergeVariantRows } from "../../utils/comparison";
+import { buildVariantsTsv } from "../../utils/tsv/variantsTsv";
 
 /** A cell by its full text, which can span elements (the italic program name). */
 const cellWithText = (text: string) => (_: string, element: Element | null) =>
@@ -54,7 +56,6 @@ const MATCHED: FilteredVariantRow = {
   homozygotes: 0,
   heterozygotes: 2,
   clinvarPlpInTrans: 0,
-  afRatio: 1.5,
   unsupportedReason: null,
 };
 
@@ -87,6 +88,31 @@ function renderPanel(
 
 describe("VariantsPanel", () => {
   afterEach(cleanup);
+
+  it("downloads the masked TSV, and says on the button that small counts are hidden", async () => {
+    let exported: Blob | undefined;
+    const createObjectURL = vi.fn((blob: Blob) => {
+      exported = blob;
+      return "blob:export";
+    });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      renderPanel([IN_AOU_ONLY], [MATCHED]);
+      const button = screen.getByRole("button", { name: "Export TSV" });
+      expect(button).toHaveAccessibleDescription(
+        /^In the exported file, values that reveal counts of 1 to 19 participants will be obfuscated or display ranges/,
+      );
+
+      fireEvent.click(button);
+      expect(click).toHaveBeenCalled();
+      // What goes in the file is tested in utils/tsv/variantsTsv.test.ts; here, that the button sends it.
+      expect(await exported!.text()).toBe(buildVariantsTsv(mergeVariantRows([IN_AOU_ONLY], [MATCHED])));
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("marks a ClinVar or pLOF cell whose badge carries a caveat, and no other", () => {
     const caveats: AnnotatedCohortVariant = {

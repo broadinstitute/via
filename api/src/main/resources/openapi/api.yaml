@@ -820,9 +820,6 @@ components:
         clinvarPlpInTrans:
           type: integer
           nullable: true
-        afRatio:
-          type: number
-          nullable: true
     PopulationFrequency:
       type: object
       required:
