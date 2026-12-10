@@ -184,15 +184,15 @@ configuration change.
 | | |
 |---|---|
 | Schema | `schemas/vid_to_participant_mapping_base_schema.json` |
-| Table | `tables/synthetic_vid_to_participant_mapping_base.ndjson` (913 rows) |
+| Table | `tables/synthetic_vid_to_participant_mapping_base.ndjson` (933 rows) |
 | Schema | `schemas/cohort_an_no_calls_schema.json` |
-| Table | `tables/synthetic_cohort_an_no_calls.ndjson` (1,023 rows) |
+| Table | `tables/synthetic_cohort_an_no_calls.ndjson` (1,059 rows) |
 | Functions | `sql/lookup_locations.sql`, `sql/cohort_an.sql` |
 | Generator | `generators/generate_vid_to_participant_mapping_base_synthetic.py` |
 
 `vid_to_participant_mapping_base` has one row per variant with carriers: `vid` and three arrays of
 `person_id`, `het_ids`, `hom_ids` and `hemi_ids` (males on chrX outside the pseudoautosomal
-regions). A person is in at most one. It holds carriers only, so it says nothing about AN. For a
+regions, and on chrY). A person is in at most one. It holds carriers only, so it says nothing about AN. For a
 cohort, AC is the cohort members in `het_ids`, plus twice those in `hom_ids`, plus those in
 `hemi_ids`.
 
@@ -201,7 +201,7 @@ AN comes from `<prefix>_cohort_an(sample_names, vids, locations)`, with
 in `$FUNCTION_PREFIX` (default `synthetic`). As in the real functions, `cohort_an` returns one row
 per VID with `cohort_size` (how many of the sample names are in the callset), and `an`, the called
 alleles in the cohort at the site. A participant with a call adds 2, or 1 for a male on chrX outside
-the PAR regions; a no-call adds nothing. `an` is 0 if nobody has a call and NULL for a VID outside
+the PAR regions; on chrY a male adds 1 and a female nothing; a no-call adds nothing. `an` is 0 if nobody has a call and NULL for a VID outside
 `locations`. The mock needs only the `cohort_an_no_calls` table (`vid`, `person_ids`) beyond the
 functions.
 
@@ -217,9 +217,10 @@ python3 data/synthetic/generators/generate_vid_to_participant_mapping_base_synth
 
 Run after the VAT and condition lookup generators, with the same `--seed`.
 
-- Only variants in the VAT get a row, and only if someone carries them. **chrY has none and
-  `cohort_an` returns a NULL AN for it:** the app doesn't support chrY, and how the real function
-  handles it isn't known.
+- Only variants in the VAT get a row, and only if someone carries them. **chrY is included even
+  though the app doesn't support it yet,** because the underlying data exists. Only males carry
+  (hemizygous) and only males have a call there. That is an assumption about the real function,
+  and the chrY pseudoautosomal regions aren't modeled.
 - A use case variant with `matched` counts has exactly those carrier and homozygote counts among its
   use case's participants (checked before writing), so a search for the use case's condition
   reproduces them. Everyone else is drawn at Hardy-Weinberg from the variant's All of Us

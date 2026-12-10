@@ -7,7 +7,8 @@ from, in the shapes of the real ones (see COHORT_AN.md in the GATK repo's varian
         vid       chr-pos-ref-alt, as the VAT keys it
         het_ids   person_ids heterozygous for the alternate allele
         hom_ids   person_ids homozygous for it
-        hemi_ids  person_ids hemizygous for it (males, on chrX outside the pseudoautosomal regions)
+        hemi_ids  person_ids hemizygous for it (males, on chrX outside the pseudoautosomal regions,
+                  and on chrY)
 
     cohort_an_no_calls                what the mock `cohort_an` function needs to work out AN
         vid         the variant
@@ -16,7 +17,7 @@ from, in the shapes of the real ones (see COHORT_AN.md in the GATK repo's varian
 The mapping table holds carriers only, so it says nothing about AN. AN comes from the mock
 `<prefix>_cohort_an` function (sql/cohort_an.sql), which counts the cohort's participants who are in
 the callset and have a call at the site: 2 alleles each, 1 for males on chrX outside the PAR
-regions, none for no-calls.
+regions, 1 for males on chrY and none for females there, none for no-calls.
 
 The mock callset is every participant with person_id up to CALLSET_SIZE (use_cases/common.py), so
 the whole synthetic population is in it and is a tiny slice of it: the VAT's whole-callset AN of
@@ -26,8 +27,10 @@ counts only ever have to be less than those, which they are.
 
 Who is in the mapping table:
 
-  * Only variants in the VAT get a row, and only if someone carries them. chrY gets none: the app
-    doesn't support it, and the real function's behavior there isn't known.
+  * Only variants in the VAT get a row, and only if someone carries them. On chrY only males carry
+    (hemizygous) and only males have a call, which is an assumption about the real function: the
+    app doesn't support chrY yet, but the underlying data exists. The chrY pseudoautosomal regions
+    aren't modeled.
   * A use case variant with `matched` counts has exactly those among its use case's participants:
     `carriers_ac` alternate alleles, `homozygotes` of them in homozygotes. Checked before writing.
   * Everyone else is drawn at Hardy-Weinberg from the variant's All of Us frequency
@@ -121,29 +124,29 @@ def build_tables(seed, vat):
     rows, no_calls, exact = [], [], {}
     for vid, info in sorted(vat.items(), key=lambda kv: (kv[1]["contig"], kv[1]["position"])):
         contig = info["contig"]
-        if contig == "chrY":
-            continue
         rng = _rng(vid, f"carriers-{seed}")
-        haploid = haploid_in_males(contig, info["position"])
+        haploid = haploid_in_males(contig, info["position"]) or contig == "chrY"
+        # Females have no Y, so they are never called there and never carry it.
+        eligible = [p for p in everyone if is_male(p)] if contig == "chrY" else everyone
 
         # No-calls are drawn first, from a stream of their own, so who carries what never moves them.
         nc_rng = _rng(vid, f"no-calls-{seed}")
-        missing = {p for p in everyone if nc_rng.random() < NO_CALL_RATE}
+        missing = {p for p in eligible if nc_rng.random() < NO_CALL_RATE}
 
         if vid in specs:
             if haploid:
-                raise SystemExit(f"ERROR: {vid}: exact counts on chrX aren't supported")
+                raise SystemExit(f"ERROR: {vid}: exact counts on a sex chromosome aren't supported")
             persons, matched = specs[vid]
             # A curated use case participant is never a no-call at its curated variant, so its counts stay exact.
             missing -= persons
             het, hom = draw_exact(rng, persons, matched)
-            others = [p for p in everyone if p not in persons and p not in missing]
+            others = [p for p in eligible if p not in persons and p not in missing]
             bh, bm, _ = draw_background(rng, others, info["af"], False)
             het, hom, hemi = het + bh, hom + bm, []
             exact[vid] = (persons, matched)
         else:
             het, hom, hemi = draw_background(
-                rng, [p for p in everyone if p not in missing], info["af"], haploid)
+                rng, [p for p in eligible if p not in missing], info["af"], haploid)
         if het or hom or hemi:
             rows.append({"vid": vid, "het_ids": sorted(het), "hom_ids": sorted(hom), "hemi_ids": sorted(hemi)})
         if missing:

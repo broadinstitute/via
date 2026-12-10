@@ -38,7 +38,7 @@ CHRX_PAR_REGIONS = [(10_001, 2_781_479), (155_701_383, 156_030_895)]
 
 def is_male(person_id: int) -> bool:
     """
-    A participant's sex, as far as the mock genotype data needs it: who is hemizygous on chrX. Even
+    A participant's sex, as far as the mock genotype data needs it: who is hemizygous on chrX and chrY. Even
     person_ids are male. The mock `cohort_an` function (sql/cohort_an.sql) uses the same rule.
     """
     return person_id % 2 == 0
