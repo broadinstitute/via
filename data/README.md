@@ -181,14 +181,12 @@ mapping table, AN from two BigQuery functions. Here those are mock; the real one
 app's config (project, dataset, function prefix and participant mapping), so cutting over is a
 configuration change.
 
-| | |
-|---|---|
-| Schema | `schemas/vid_to_participant_mapping_base_schema.json` |
-| Table | `tables/synthetic_vid_to_participant_mapping_base.ndjson` (933 rows) |
-| Schema | `schemas/cohort_an_no_calls_schema.json` |
-| Table | `tables/synthetic_cohort_an_no_calls.ndjson` (1,059 rows) |
-| Functions | `sql/lookup_locations.sql`, `sql/cohort_an.sql` |
-| Generator | `generators/generate_vid_to_participant_mapping_base_synthetic.py` |
+| What | Real or mock | Files |
+|---|---|---|
+| `vid_to_participant_mapping_base` table (AC and zygosity) | mock of a real table | `schemas/vid_to_participant_mapping_base_schema.json`, `tables/synthetic_vid_to_participant_mapping_base.ndjson` (933 rows) |
+| `<prefix>_lookup_locations` and `<prefix>_cohort_an` functions (AN) | mock of real functions | `sql/lookup_locations.sql`, `sql/cohort_an.sql` |
+| `cohort_an_no_calls` table | **mock only: has no real counterpart** | `schemas/cohort_an_no_calls_schema.json`, `tables/synthetic_cohort_an_no_calls.ndjson` (1,059 rows) |
+| Generator for both tables | | `generators/generate_vid_to_participant_mapping_base_synthetic.py` |
 
 `vid_to_participant_mapping_base` has one row per variant with carriers: `vid` and three arrays of
 `person_id`, `het_ids`, `hom_ids` and `hemi_ids` (males on chrX outside the pseudoautosomal
@@ -201,9 +199,18 @@ AN comes from `<prefix>_cohort_an(sample_names, vids, locations)`, with
 in `$FUNCTION_PREFIX` (default `synthetic`). As in the real functions, `cohort_an` returns one row
 per VID with `cohort_size` (how many of the sample names are in the callset), and `an`, the called
 alleles in the cohort at the site. A participant with a call adds 2, or 1 for a male on chrX outside
-the PAR regions; on chrY a male adds 1 and a female nothing; a no-call adds nothing. `an` is 0 if nobody has a call and NULL for a VID outside
-`locations`. The mock needs only the `cohort_an_no_calls` table (`vid`, `person_ids`) beyond the
-functions.
+the PAR regions; on chrY a male adds 1 and a female nothing; a no-call adds nothing. `an` is 0 if
+nobody has a call and NULL for a VID outside `locations`.
+
+**Why there is a `cohort_an_no_calls` table.** The real `cohort_an` can tell who has no call at a
+site from the callset's own data, and leaves them out of AN. That is why a cohort's AN can be
+below twice its size. The mock has no callset, only functions written in SQL, so it needs
+somewhere to look up who has no call where. That is this table, `vid` plus an array of
+`person_ids` with no call there, drawn at about 0.4% of participants per site by the generator
+(never a carrier). Without it, the mock's AN would always be exactly two per cohort member (one
+for males on haploid regions), and the app would never see an AN that is lower. **Nothing in the
+app reads it, and the real data has nothing like it,** so it goes away at cut-over, along with
+the mock functions.
 
 The mock callset is every participant with `person_id` up to 245,000 (`CALLSET_SIZE` in
 `use_cases/common.py`), twice what the VAT's whole-callset AN of about 490,000 implies. All our
