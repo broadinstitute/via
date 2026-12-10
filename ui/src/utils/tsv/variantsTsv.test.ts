@@ -112,6 +112,26 @@ describe("buildVariantsTsv", () => {
     expect(Number(row.odds_ratio_ci_high)).toBeGreaterThan(Number(row.odds_ratio));
   });
 
+  it("writes n/a, not a placeholder 1, when the counts leave the odds ratio undetermined", () => {
+    const stats = (ac: number, an: number): FilteredVariantRow => ({
+      ...MATCHED,
+      cohortAc: ac,
+      cohortAn: an,
+      cohortAf: ac / an,
+      homozygotes: 0,
+      heterozygotes: ac,
+    });
+    const odds = (row: Record<string, string>) => [row.odds_ratio, row.odds_ratio_ci_low, row.odds_ratio_ci_high];
+
+    // Nobody carries the allele, matched or otherwise.
+    const [none] = exported([{ ...IN_AOU_ONLY, aouAllAc: 0 }], [stats(0, 1000)]).rows;
+    expect(odds(none)).toEqual(["n/a", "n/a", "n/a"]);
+
+    // Every allele is a carrier in both groups (counts large enough to need no masking).
+    const [every] = exported([{ ...IN_AOU_ONLY, aouAllAc: 100, aouAllAn: 100 }], [stats(40, 40)]).rows;
+    expect(odds(every)).toEqual(["n/a", "n/a", "n/a"]);
+  });
+
   it("writes n/a for everything but the variant when it isn't in All of Us and nobody matched", () => {
     const notInAou: CohortVariantRow = { annotated: false, variant: "7-55181378-G-A" };
     const [row] = exported([notInAou], []).rows;

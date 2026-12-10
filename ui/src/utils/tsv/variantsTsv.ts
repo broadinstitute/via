@@ -93,8 +93,10 @@ function tsvStatistic(value: number): string {
 
 /**
  * The odds ratio of the matched participants against the rest of the cohort and its 95% interval,
- * as Review reports them (statistics.ts): [odds ratio, low, high]. "n/a" where there's nothing to
- * compare, and for the interval alone when the counts allow only one table, so it has no width.
+ * as Review reports them (statistics.ts): [odds ratio, low, high]. All "n/a" where there's nothing
+ * to compare, and where the counts allow only one table (nobody carries the allele, or every allele
+ * is a carrier): the ratio is then a placeholder 1 with no interval, not an estimate, and the table
+ * treats it as unavailable too.
  */
 function tsvOddsRatio(row: MergedVariantRow): [string, string, string] {
   const { cohort, matched } = row;
@@ -102,9 +104,9 @@ function tsvOddsRatio(row: MergedVariantRow): [string, string, string] {
     cohort.annotated && matched && cohort.aouAllAc !== null && cohort.aouAllAn !== null
       ? computeEnrichment(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn)
       : null;
-  if (!enrichment) return [NA, NA, NA];
+  if (!enrichment?.ci) return [NA, NA, NA];
   const { oddsRatio, ci } = enrichment;
-  return [tsvStatistic(oddsRatio), ci ? tsvStatistic(ci[0]) : NA, ci ? tsvStatistic(ci[1]) : NA];
+  return [tsvStatistic(oddsRatio), tsvStatistic(ci[0]), tsvStatistic(ci[1])];
 }
 
 /**
