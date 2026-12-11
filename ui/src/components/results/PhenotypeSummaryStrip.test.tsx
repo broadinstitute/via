@@ -222,6 +222,38 @@ describe("PhenotypeSummaryStrip", () => {
     expect(screen.queryByText("participants")).not.toBeInTheDocument();
   });
 
+  it("shows the first three of a longer list, and the rest behind View all", () => {
+    const names = ["Seizure", "Ataxia", "Long QT syndrome", "Dystonia", "Chorea", "Myoclonus", "Tremor"];
+    const concepts = names.map((name, i) => ({ conceptId: 9100000 + i, name, estimatedParticipantCount: 10 + i, participantCount: 10 + i }));
+    const seven: ConditionSearch = {
+      conceptIds: concepts.map((concept) => concept.conceptId),
+      concepts,
+      participantCount: 100,
+      conditionOverlap: concepts.map((concept) => ({ conceptIds: [concept.conceptId], count: concept.participantCount })),
+    };
+    renderStrip({ conditionSearch: seven, ancestryBreakdown: ANCESTRY, ageBreakdown: AGE });
+    const list = screen.getByRole("list", { name: /Conditions, any of/ });
+    const rowNames = () => within(list).getAllByRole("listitem").map((row) => row.textContent?.replace(/HPO.*$/, ""));
+
+    expect(rowNames()).toEqual(["Seizure", "Ataxia", "Long QT syndrome"]);
+    const toggle = screen.getByRole("button", { name: "View all (4 more)" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-controls", list.id);
+
+    fireEvent.click(toggle);
+    expect(rowNames()).toEqual(names);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Show fewer");
+
+    fireEvent.click(toggle);
+    expect(rowNames()).toEqual(["Seizure", "Ataxia", "Long QT syndrome"]);
+  });
+
+  it("has no View all for three conditions or fewer", () => {
+    renderStrip({ conditionSearch: TWO_CONDITIONS, ancestryBreakdown: ANCESTRY, ageBreakdown: AGE });
+    expect(screen.queryByRole("button", { name: /View all/ })).not.toBeInTheDocument();
+  });
+
   it("adds a Condition tab for several conditions: who has only each, and who has more than one", () => {
     renderStrip({ conditionSearch: TWO_CONDITIONS, ancestryBreakdown: ANCESTRY, ageBreakdown: AGE });
 
