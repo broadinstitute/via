@@ -1,11 +1,11 @@
 import type { ConditionConcept } from "../api/conditions";
 
 /**
- * How many phenotypes one search can filter by. Bounded by what the chip row, the top bar's
- * badge and the matched-header tooltip can show, not by the backend, which takes any number.
- * A participant is matched by any of them (see api/conditions.ts).
+ * How many phenotypes one search can filter by. We chose 7 based on user feedback
+ * and the fact that the search results are not very useful if you filter by too many phenotypes.
+ * The backend queries should be able to support more, but we haven't tested it at scale.
  */
-export const PHENOTYPES_LIMIT = 3;
+export const PHENOTYPES_LIMIT = 7;
 
 /** What a search filters by: the picked phenotypes' concept ids, in the order they were picked. */
 export function searchConceptIds(phenotypes: ConditionConcept[]): number[] {

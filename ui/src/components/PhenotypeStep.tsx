@@ -17,7 +17,7 @@ import StepPanel, { type StepPanelAppearance, type StepTag } from "./StepPanel";
 /** What the step does for the search; the folded row says the same, so the step reads alike open or closed. */
 export const PHENOTYPE_STEP_DESCRIPTION =
   <>
-    See how often each variant shows up among <AllOfUs /> participants recorded with any of up to three conditions.
+    See how often each variant shows up among <AllOfUs /> participants recorded with any of up to {PHENOTYPES_LIMIT} conditions.
   </>;
 
 /** The step's tags, the same on the folded row and the open step: optional, then the limit. */

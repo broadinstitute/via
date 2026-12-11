@@ -14,6 +14,13 @@ const REPAIRED = { conceptId: 9000018, name: "Fallot tetralogy, repaired", estim
 // waiting for its options needs headroom. See ConditionSearchField.test.tsx.
 configure({ asyncUtilTimeout: 2500 });
 
+// Each pick waits out that debounce, so filling the real limit would take a second per phenotype.
+// The page's handling of a full search is the same at any limit; the tests run it at three.
+vi.mock("../utils/phenotypes", async (importActual) => ({
+  ...(await importActual<typeof import("../utils/phenotypes")>()),
+  PHENOTYPES_LIMIT: 3,
+}));
+
 /**
  * Covers the wiring the component tests can't: that Step 2 really is the condition combobox,
  * open from the start, and that a picked condition reaches the results URL.
@@ -70,7 +77,7 @@ describe("SearchEntryPage", () => {
     expect(title.parentElement).toHaveTextContent(/^All of Us Variant InterpretationBeta$/);
     // The hero positions; the instructions are the steps' own lines.
     expect(screen.getByText(/Enter the variants you're interpreting/)).toBeInTheDocument();
-    expect(screen.getByText(/among participants recorded with any of up to three conditions/)).toBeInTheDocument();
+    expect(screen.getByText(/among participants recorded with any of up to 3 conditions/)).toBeInTheDocument();
   });
 
   it("shows the phenotype step open from the start, as the condition combobox", () => {
@@ -387,7 +394,7 @@ describe("SearchEntryPage", () => {
     fireEvent.mouseDown(await screen.findByRole("option", { name }));
   }
 
-  it("takes up to three phenotypes, with 'or' between them, leaving a picked one out of the list", async () => {
+  it("takes up to the limit of phenotypes, with 'or' between them, leaving a picked one out of the list", async () => {
     stubApi([TETRALOGY, PENTALOGY, REPAIRED], "fallot");
     renderPage();
     fireEvent.change(screen.getByPlaceholderText(/8-11708582-C-T/), { target: { value: "8-11708582-C-T" } });
