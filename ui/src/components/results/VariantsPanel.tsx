@@ -921,7 +921,7 @@ export default function VariantsPanel({
             id: "oddsRatio",
             enableSorting: hasPhenotypeFilter,
             header: () => (
-              <InfoLabel tooltip="Odds of carrying this allele among phenotype-matched participants over the odds among the rest of the cohort, with its 95% confidence interval beneath. Above 1 is more common in the matched group. Colored as in Review: red where the interval sits above 1, blue below 1.">
+              <InfoLabel tooltip="Odds of carrying this allele among phenotype-matched participants over the odds among the rest of the cohort, with its 95% confidence interval beneath. Above 1 is more common in the matched group. Colored red when the interval sits above 1, blue below 1.">
                 Odds ratio<span style={styles.stackHeaderSecondary}>95% CI</span>
               </InfoLabel>
             ),
