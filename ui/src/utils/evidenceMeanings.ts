@@ -59,7 +59,7 @@ export function observedMeaning({ matchedAc: observed, expectedMatchedAc: expect
   if (observed === 0) {
     if (expected === 0) return "No one in the cohort carries this variant, so none were expected.";
     return expected < 1
-      ? "No copies were seen, but fewer than one was expected, so that's no surprise."
+      ? "No copies were seen, consistent with the fewer than one expected for a group this size."
       : "No copies were seen, though a group this size would usually have some.";
   }
   const fold = expected > 0 ? observed / expected : Infinity;

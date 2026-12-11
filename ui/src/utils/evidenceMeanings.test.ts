@@ -40,7 +40,7 @@ describe("observedMeaning", () => {
 
   it("reads none seen by how many were expected", () => {
     expect(observed(0, 0)).toBe("No one in the cohort carries this variant, so none were expected.");
-    expect(observed(0, 0.4)).toBe("No copies were seen, but fewer than one was expected, so that's no surprise.");
+    expect(observed(0, 0.4)).toBe("No copies were seen, consistent with the fewer than one expected for a group this size.");
     expect(observed(0, 3)).toBe("No copies were seen, though a group this size would usually have some.");
   });
 
