@@ -1,6 +1,11 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AnnotatedCohortVariant, CohortVariantRow, FilteredVariantRow } from "../../types/results";
+import type {
+  AnnotatedCohortVariant,
+  CohortVariantRow,
+  FilteredVariantRow,
+  FilteredVariantWithStats,
+} from "../../types/results";
 import ReviewView from "./ReviewView";
 
 const ENRICHED: AnnotatedCohortVariant = {
@@ -66,7 +71,6 @@ const MATCHED: FilteredVariantRow[] = [
     homozygotes: 0,
     heterozygotes: 6,
     clinvarPlpInTrans: 1,
-    afRatio: 25,
     unsupportedReason: null,
   },
   {
@@ -80,7 +84,6 @@ const MATCHED: FilteredVariantRow[] = [
     homozygotes: 0,
     heterozygotes: 3,
     clinvarPlpInTrans: 0,
-    afRatio: 1,
     unsupportedReason: null,
   },
   { variant: "7-55181378-G-A", gene: null, consequence: null, hasStats: false, unsupportedReason: null },
@@ -114,10 +117,10 @@ describe("ReviewView", () => {
     expect(screen.queryByText("vs. all participants")).not.toBeInTheDocument();
     const rail = screen.getByRole("navigation", { name: /best-supported first/ });
     const items = within(rail).getAllByRole("button");
-    // Gene over variant, the fold change on the right: the supported signal first, the
+    // Variant over gene, the fold change on the right: the supported signal first, the
     // three-allele row (inconclusive under the interval rule) second, nothing to compare last.
     // Only a verdict gets a fold change; an inconclusive point estimate isn't shown as a finding.
-    expect(items.map((item) => item.textContent)).toEqual(["LDLR2-122517541-C-G26×", "MYH71-100-A-T", "7-55181378-G-A"]);
+    expect(items.map((item) => item.textContent)).toEqual(["2-122517541-C-GLDLR26×", "1-100-A-TMYH7", "7-55181378-G-A"]);
     // Each falls under its group's label, which stands in for a legend.
     expect(rail).toHaveTextContent(/^Departs from cohort-wide1.*Too few alleles1.*No comparison1/);
     expect(items[1]).toHaveAttribute("title", "Inconclusive: too few alleles");
@@ -147,6 +150,9 @@ describe("ReviewView", () => {
     // Each of the four tiles explains itself; the section title doesn't need to.
     expect(within(evidence).getAllByRole("button", { name: "More information" })).toHaveLength(4);
 
+    // The variant leads the header on its own; gene, consequence and protein change are facts on the right.
+    const header = screen.getAllByText("2-122517541-C-G").map((el) => el.closest("header")).find(Boolean)!;
+    expect(header).toHaveTextContent(/^2-122517541-C-GGeneLDLRConsequence.+Protein changep\.Arg123GlyClinVar/);
     // Identity badges are labelled, and pLOF shows even when LOFTEE scored it.
     expect(screen.getAllByText("LDLR").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByTitle(/ClinVar classification/)).toHaveTextContent("ClinVar");
@@ -221,10 +227,40 @@ describe("ReviewView", () => {
     first.focus();
     fireEvent.keyDown(document, { key: "ArrowRight" });
     // The selected style's borderColor is replaced, not deleted, when the selection moves on;
-    // deleting it would leave the border in the text colour.
+    // deleting it would leave the border in the text color.
     expect(first.style.borderColor).toBe("transparent");
     expect(second).toHaveAttribute("aria-current", "true");
     expect(second).toHaveFocus();
+  });
+
+  it("leaves the odds ratio undetermined, with the reason, when the counts allow only one table", () => {
+    const stats = (cohortAc: number, cohortAn: number): FilteredVariantRow => ({
+      ...(MATCHED[0] as FilteredVariantWithStats),
+      cohortAc,
+      cohortAn,
+      cohortAf: cohortAc / cohortAn,
+    });
+    const renderOne = (aouAllAc: number, aouAllAn: number, matched: FilteredVariantRow) =>
+      render(
+        <ReviewView
+          cohortVariants={[{ ...ENRICHED, aouAllAc, aouAllAn }]}
+          filteredVariants={[matched]}
+          phenotypes={["Familial hypercholesterolemia"]}
+          participantCount={100}
+          ancestryBreakdown={ANCESTRY}
+        />,
+      );
+
+    // Nobody carries the allele, matched or otherwise.
+    renderOne(0, 24000, stats(0, 200));
+    expect(screen.getByRole("region", { name: /^Evidence/ })).toHaveTextContent(/—no carriers on either side/);
+    cleanup();
+
+    // Every allele is a carrier in both groups: not a ratio of 1.
+    renderOne(10, 10, stats(4, 4));
+    const evidence = screen.getByRole("region", { name: /^Evidence/ });
+    expect(evidence).toHaveTextContent(/—every allele is a carrier on both sides/);
+    expect(evidence).not.toHaveTextContent(/carrier on both sides.*95% CI/);
   });
 
   it("names several conditions as alternatives in the verdict sentence", () => {
@@ -256,7 +292,15 @@ describe("ReviewView", () => {
 
     const verdict = screen.getByRole("status");
     expect(verdict).toHaveTextContent("No comparison");
-    expect(verdict).toHaveTextContent("chrY is not supported for phenotype-matched cohorts");
+    expect(verdict).toHaveTextContent("chrY is not supported for phenotype-matched cohorts. Learn more");
+    // Learn more is offered once, at the end of the verdict's sentence.
+    expect(screen.getAllByRole("button", { name: "Learn more" })).toHaveLength(1);
+    expect(within(verdict).getByRole("button", { name: "Learn more" })).toBeInTheDocument();
+    // Head to head keeps the cohort-wide column; one cell stands in for the whole matched one.
+    const headToHead = screen.getByRole("region", { name: /^Head to head/ });
+    const unsupportedCell = within(headToHead).getByText("Not supported on chrY");
+    expect(unsupportedCell).toHaveAttribute("rowspan", "4");
+    expect(within(headToHead).getAllByRole("row").slice(1).map((row) => row.children.length)).toEqual([3, 2, 2, 2]);
     // No evidence section, and none of the matched figures or ancestry shares.
     expect(screen.queryByText("Fisher's exact p")).not.toBeInTheDocument();
     expect(screen.queryByText(/% \(\d+\)/)).not.toBeInTheDocument();

@@ -2,7 +2,7 @@
 // odds-ratio interval, and the verdict rule that reads them. Nothing here knows about variants,
 // rows or the screen; comparison.ts feeds it counts and takes back an Enrichment.
 //
-// One decision rule drives everything the screen shows -- the verdict, the rail's colour and its
+// One decision rule drives everything the screen shows -- the verdict, the rail's color and its
 // order: the 95% confidence interval of the odds ratio. A point estimate crossing a threshold is
 // never enough on its own, so a single allele against a near-zero cohort frequency reads as
 // inconclusive rather than as a hundredfold enrichment.
@@ -18,7 +18,12 @@ export const MIN_ALLELES_FOR_ENRICHMENT = 3;
 
 export type Verdict = "enriched" | "depleted" | "similar" | "inconclusive";
 
-export interface Enrichment {
+/**
+ * Everything about a comparison except the Fisher p-value: the fold change, the odds ratio and its
+ * interval, and the verdict the interval decides. Cheap enough to compute for every row of the
+ * table; see computeComparison.
+ */
+export interface Comparison {
   /** Matched AF over cohort-wide AF, the fold change shown in the verdict. Infinity when the cohort-wide AF is zero. */
   ratio: number;
   matchedAf: number;
@@ -32,8 +37,6 @@ export interface Enrichment {
    * each ancestry group × the variant's All of Us frequency in that group). Null without a breakdown.
    */
   expectedAdjustedAc: number | null;
-  /** Two-sided Fisher's exact test on matched vs the rest of the cohort. */
-  pValue: number;
   /**
    * Odds ratio from the same 2×2 table (matched vs the rest of the cohort) and its 95% interval:
    * the conditional maximum likelihood estimate and exact conditional interval, from the same
@@ -49,24 +52,23 @@ export interface Enrichment {
   strength: number;
 }
 
+/** A comparison with its Fisher p-value, which Review shows and the table doesn't. */
+export interface Enrichment extends Comparison {
+  /** Two-sided Fisher's exact test on matched vs the rest of the cohort. */
+  pValue: number;
+}
+
 /**
- * @param matchedAc alternate alleles among phenotype-matched participants
- * @param matchedAn alleles called among them
- * @param cohortAc alternate alleles across the whole All of Us cohort (which includes the matched)
- * @param cohortAn alleles called across the whole cohort
+ * The 2×2 table of matched against the rest of the cohort, or null when there is nothing to
+ * compare or the counts can't be nested.
  */
-export function computeEnrichment(
+function comparisonTable(
   matchedAc: number,
   matchedAn: number,
   cohortAc: number,
   cohortAn: number,
-  extras: { expectedAdjustedAc?: number | null } = {},
-): Enrichment | null {
+): [number, number, number, number] | null {
   if (matchedAn <= 0 || cohortAn <= 0) return null;
-  const matchedAf = matchedAc / matchedAn;
-  const cohortAf = cohortAc / cohortAn;
-  const ratio = cohortAf === 0 ? (matchedAf === 0 ? 1 : Infinity) : matchedAf / cohortAf;
-
   // The matched participants are part of the cohort, so the comparison group is the rest of it.
   // Counts that can't be nested (more matched carriers or alleles than the whole cohort has) come
   // from sources that disagree, and no comparison against them is valid: Fisher's test needs two
@@ -74,9 +76,32 @@ export function computeEnrichment(
   const restAc = cohortAc - matchedAc;
   const restAn = cohortAn - matchedAn;
   if (restAc < 0 || restAn <= 0 || restAn - restAc < 0) return null;
-  const [a, b, c, d] = [matchedAc, matchedAn - matchedAc, restAc, restAn - restAc];
-  const pValue = fisherTwoSided(a, b, c, d);
-  const { oddsRatio, ci } = computeOddsRatio(a, b, c, d);
+  return [matchedAc, matchedAn - matchedAc, restAc, restAn - restAc];
+}
+
+/**
+ * The comparison without the Fisher p-value, whose exact enumeration is the one costly step.
+ * The table calls this for every row; Review's computeEnrichment adds the p-value.
+ *
+ * @param matchedAc alternate alleles among phenotype-matched participants
+ * @param matchedAn alleles called among them
+ * @param cohortAc alternate alleles across the whole All of Us cohort (which includes the matched)
+ * @param cohortAn alleles called across the whole cohort
+ */
+export function computeComparison(
+  matchedAc: number,
+  matchedAn: number,
+  cohortAc: number,
+  cohortAn: number,
+  extras: { expectedAdjustedAc?: number | null } = {},
+): Comparison | null {
+  const table = comparisonTable(matchedAc, matchedAn, cohortAc, cohortAn);
+  if (!table) return null;
+  const matchedAf = matchedAc / matchedAn;
+  const cohortAf = cohortAc / cohortAn;
+  const ratio = cohortAf === 0 ? (matchedAf === 0 ? 1 : Infinity) : matchedAf / cohortAf;
+
+  const { oddsRatio, ci } = computeOddsRatio(...table);
 
   let verdict: Verdict;
   let strength = 0;
@@ -106,13 +131,26 @@ export function computeEnrichment(
     matchedAn,
     expectedMatchedAc: matchedAn * cohortAf,
     expectedAdjustedAc: extras.expectedAdjustedAc ?? null,
-    pValue,
     oddsRatio,
     ci,
     verdict,
     lean: verdict === "inconclusive" && oddsRatio !== 1 ? (oddsRatio > 1 ? "more" : "fewer") : null,
     strength,
   };
+}
+
+/** computeComparison plus the Fisher p-value, whose cost grows with the cohort (see fisherTwoSided). */
+export function computeEnrichment(
+  matchedAc: number,
+  matchedAn: number,
+  cohortAc: number,
+  cohortAn: number,
+  extras: { expectedAdjustedAc?: number | null } = {},
+): Enrichment | null {
+  const table = comparisonTable(matchedAc, matchedAn, cohortAc, cohortAn);
+  const comparison = computeComparison(matchedAc, matchedAn, cohortAc, cohortAn, extras);
+  if (!table || !comparison) return null;
+  return { ...comparison, pValue: fisherTwoSided(...table) };
 }
 
 /**

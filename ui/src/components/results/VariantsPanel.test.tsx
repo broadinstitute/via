@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnnotatedCohortVariant, CohortVariantRow, FilteredVariantRow } from "../../types/results";
 import VariantsPanel from "./VariantsPanel";
+import { mergeVariantRows } from "../../utils/comparison";
+import { buildVariantsTsv } from "../../utils/tsv/variantsTsv";
 
 /** A cell by its full text, which can span elements (the italic program name). */
 const cellWithText = (text: string) => (_: string, element: Element | null) =>
@@ -54,7 +56,6 @@ const MATCHED: FilteredVariantRow = {
   homozygotes: 0,
   heterozygotes: 2,
   clinvarPlpInTrans: 0,
-  afRatio: 1.5,
   unsupportedReason: null,
 };
 
@@ -87,6 +88,31 @@ function renderPanel(
 
 describe("VariantsPanel", () => {
   afterEach(cleanup);
+
+  it("downloads the masked TSV, and says on the button that small counts are hidden", async () => {
+    let exported: Blob | undefined;
+    const createObjectURL = vi.fn((blob: Blob) => {
+      exported = blob;
+      return "blob:export";
+    });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      renderPanel([IN_AOU_ONLY], [MATCHED]);
+      const button = screen.getByRole("button", { name: "Export TSV" });
+      expect(button).toHaveAccessibleDescription(
+        /^In the exported file, values that reveal counts of 1 to 19 participants will be obfuscated or display ranges/,
+      );
+
+      fireEvent.click(button);
+      expect(click).toHaveBeenCalled();
+      // What goes in the file is tested in utils/tsv/variantsTsv.test.ts; here, that the button sends it.
+      expect(await exported!.text()).toBe(buildVariantsTsv(mergeVariantRows([IN_AOU_ONLY], [MATCHED])));
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("marks a ClinVar or pLOF cell whose badge carries a caveat, and no other", () => {
     const caveats: AnnotatedCohortVariant = {
@@ -187,7 +213,7 @@ describe("VariantsPanel", () => {
 
     // One cell across the four matched columns and down every row.
     const prompt = screen.getByTestId("phenotype-prompt-cell");
-    expect(prompt).toHaveAttribute("colspan", "4");
+    expect(prompt).toHaveAttribute("colspan", "5");
     expect(prompt).toHaveAttribute("rowspan", "2");
     expect(within(prompt).getByTestId("phenotype-filter-illustration")).toBeInTheDocument();
     expect(prompt).toHaveTextContent("Compare with a phenotype");
@@ -201,7 +227,7 @@ describe("VariantsPanel", () => {
     const headers = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
     expect(headers.findIndex((h) => h?.startsWith("P/LP in trans"))).toBeGreaterThan(headers.indexOf("pLOF"));
     expect(headers.indexOf("pLOF")).toBeGreaterThan(headers.indexOf("ClinVar"));
-    expect(screen.getByRole("columnheader", { name: /^Phenotype-matched participants/ })).toHaveAttribute("colspan", "4");
+    expect(screen.getByRole("columnheader", { name: /^Phenotype-matched participants/ })).toHaveAttribute("colspan", "5");
     const firstRow = screen.getByText("2-122517541-C-G").closest("tr")!;
     expect(firstRow.lastElementChild).toBe(prompt);
 
@@ -242,11 +268,19 @@ describe("VariantsPanel", () => {
 
     const yRow = screen.getByText("Y-2787412-C-T").closest("tr")!;
     expect(yRow).toHaveTextContent("chrY is not supported for phenotype-matched cohorts");
-    expect(within(yRow).getByRole("link", { name: "See Known Issue #5 in the CDRv9 Quality Report" })).toHaveAttribute(
+    expect(within(yRow).queryByRole("button", { name: "More information" })).not.toBeInTheDocument();
+
+    // Learn more opens the explanation, with the report linked inside, without toggling the row.
+    fireEvent.click(within(yRow).getByRole("button", { name: "Learn more" }));
+    const dialog = screen.getByRole("dialog", { name: "chrY and phenotype-matched cohorts" });
+    expect(within(dialog).getByRole("link", { name: /Known Issue #5 in the CDRv9 Quality Report/ })).toHaveAttribute(
       "href",
       "https://support.researchallofus.org/hc/en-us/article_attachments/55135196701076",
     );
-    expect(within(yRow).queryByRole("button", { name: "More information" })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("form", { name: "Contact us" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.getElementById("variant-detail-Y-2787412-C-T")).not.toBeInTheDocument();
 
     // Other chromosomes keep their figures and don't get the message.
     const autosomeRow = screen.getByText("2-122517541-C-G").closest("tr")!;
@@ -267,7 +301,7 @@ describe("VariantsPanel", () => {
     const message = screen.getByText(cellWithText("Not observed in All of Us"));
     // Four source, four matched, two annotation. The pinned Gene, Consequence and ClinVar columns
     // are one empty cell before it, so the pinned block keeps its edge on this row too.
-    expect(message).toHaveAttribute("colspan", "10");
+    expect(message).toHaveAttribute("colspan", "11");
     expect(message.previousElementSibling).toHaveAttribute("colspan", "3");
     expect(message.previousElementSibling).toHaveTextContent("");
     expect(message.getAttribute("title")).toMatch(/only includes variants observed in All of Us/);
@@ -285,7 +319,7 @@ describe("VariantsPanel", () => {
     // Not "Not observed in All of Us": the row shows an All of Us frequency right beside it.
     expect(screen.queryByText(cellWithText("Not observed in All of Us"))).not.toBeInTheDocument();
     const message = screen.getByText(cellWithText("No matched statistics"));
-    expect(message).toHaveAttribute("colspan", "4");
+    expect(message).toHaveAttribute("colspan", "5");
     expect(screen.getByText("LDLR")).toBeInTheDocument();
     expect(screen.getByText("24 / 2,000")).toBeInTheDocument();
   });
@@ -359,5 +393,66 @@ describe("VariantsPanel", () => {
     cleanup();
     renderPanel([NOT_IN_AOU], []);
     expect(screen.getByText(cellWithText("Not observed in All of Us"))).not.toHaveStyle({ left: "0px" });
+  });
+
+  describe("odds ratio column", () => {
+    const ENRICHED: FilteredVariantRow = { ...MATCHED, cohortAc: 12, cohortAn: 98, cohortAf: 12 / 98 };
+
+    it("sits after the matched columns, before the gnomAD columns", () => {
+      renderPanel([IN_AOU_ONLY], [ENRICHED]);
+      const headers = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim() ?? "");
+      const odds = headers.findIndex((h) => /^Odds ratio/.test(h));
+      expect(odds).toBeGreaterThan(headers.findIndex((h) => h.startsWith("P/LP in trans")));
+      // The gnomAD columns start at the second "Max subpop" (the first is All of Us's).
+      expect(odds).toBeLessThan(headers.lastIndexOf("Max subpop"));
+    });
+
+    /** The odds ratio's cell: four cells right of the matched frequency (Hom, Het, P/LP in trans between). */
+    const oddsCell = (matchedAf: string) => {
+      let cell: HTMLElement = screen.getByText(matchedAf).closest("td")!;
+      for (let i = 0; i < 4; i++) cell = cell.nextElementSibling as HTMLElement;
+      return cell;
+    };
+
+    it("names the interval in the header, as the frequency header names its counts", () => {
+      renderPanel([IN_AOU_ONLY], [ENRICHED]);
+      expect(screen.getByRole("columnheader", { name: /^Odds ratio.*95% CI/ })).toBeInTheDocument();
+    });
+
+    it("colors the value as Review colors its verdict, with the interval beneath and in the hover", async () => {
+      renderPanel([IN_AOU_ONLY], [ENRICHED]);
+      const anchor = oddsCell("0.1224").firstElementChild as HTMLElement;
+      const [value, interval] = Array.from(anchor.children) as HTMLElement[];
+      expect(value).toHaveStyle({ color: "#a32d2d" });
+      expect(interval.textContent).toMatch(/^[\d.,e-]+ – [\d.,e∞-]+$/);
+      expect(interval).not.toHaveStyle({ color: "#a32d2d" });
+      expect(Number(value.textContent!.replace(/,/g, ""))).toBeGreaterThan(1);
+      // A visually hidden verdict follows for screen readers, and the cell takes keyboard focus to show the tooltip.
+      expect(anchor).toHaveAttribute("tabindex", "0");
+      expect(anchor).toHaveTextContent(/— Enriched$/);
+
+      fireEvent.mouseEnter(anchor);
+      const tip = await screen.findByText(/^Enriched/);
+      expect(tip.textContent).toMatch(/95% CI [\d.,e-]+ – [\d.,e∞-]+$/);
+
+      // Too few matched alleles for an enrichment call: the ratio is shown, greyed.
+      cleanup();
+      renderPanel([IN_AOU_ONLY], [MATCHED]);
+      expect((oddsCell("0.0204").firstElementChild as HTMLElement).children[0]).not.toHaveStyle({ color: "#a32d2d" });
+    });
+
+    it("shows an undetermined ratio as unavailable, not as 1", () => {
+      // Every allele is an alternate in both the matched group and the cohort: one possible table, no interval.
+      const everyAllele = { ...IN_AOU_ONLY, aouAllAc: 10, aouAllAn: 10 };
+      renderPanel([everyAllele], [{ ...MATCHED, cohortAc: 4, cohortAn: 4, cohortAf: 1 }]);
+      const cell = oddsCell("1.0000");
+      expect(cell).toHaveTextContent(/^—$/);
+      expect(cell.querySelector("[data-not-available]")).not.toBeNull();
+    });
+
+    it("sorts by the ratio once a phenotype filter is set", () => {
+      renderPanel([IN_AOU_ONLY], [ENRICHED]);
+      expect(screen.getByRole("button", { name: "Sort Odds ratio" })).toBeInTheDocument();
+    });
   });
 });

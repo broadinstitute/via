@@ -110,8 +110,8 @@ describe("TopBar", () => {
 
   /**
    * Regression guard. The box's border was once the `border` shorthand with a `borderColor`
-   * override for hover and open, and ending either state left it with no colour at all -- so it
-   * fell back to the text colour, a near-black outline.
+   * override for hover and open, and ending either state left it with no color at all -- so it
+   * fell back to the text color, a near-black outline.
    */
   it("goes back to its grey border after a hover or the drawer closing", () => {
     const props = { userEmail: "user@example.org", variantsEnteredCount: 3, phenotypes: [], onModifySearch: vi.fn() };

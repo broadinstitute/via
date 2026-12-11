@@ -1,5 +1,5 @@
 import colors from "../../libs/colors";
-import { SIMILARITY_FOLD, type Enrichment, type Verdict } from "../../utils/statistics";
+import { SIMILARITY_FOLD, type Comparison, type Verdict } from "../../utils/statistics";
 
 // How each Review verdict looks, in one place: the detail's verdict strip, the rail's dots and
 // ratios, and the rail's legend all read from here, so they can't drift apart.
@@ -48,6 +48,6 @@ const NO_COMPARISON: VerdictTone = {
 };
 
 /** The tone for a comparison's verdict, or for a variant with nothing to compare. */
-export function verdictTone(enrichment: Enrichment | null): VerdictTone {
+export function verdictTone(enrichment: Comparison | null): VerdictTone {
   return enrichment ? VERDICT_TONE[enrichment.verdict] : NO_COMPARISON;
 }

@@ -92,7 +92,6 @@ class PhenotypeFixturesTest {
     assertThat(filtered.getHomozygotes().orElseThrow()).isEqualTo(1);
     assertThat(filtered.getHeterozygotes().orElseThrow()).isEqualTo(2);
     assertThat(filtered.getClinvarPlpInTrans().orElseThrow()).isEqualTo(1);
-    assertThat(filtered.getAfRatio().orElseThrow()).isEqualTo(new BigDecimal("200.00"));
   }
 
   private static int participantsFor(long conceptId) {

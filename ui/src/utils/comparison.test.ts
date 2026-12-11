@@ -7,6 +7,7 @@ import {
   largestMatchedAncestry,
   mergeVariantRows,
   sortByEnrichment,
+  summarizeVariant,
 } from "./comparison";
 
 const ANNOTATED: AnnotatedCohortVariant = {
@@ -56,7 +57,6 @@ const MATCHED: FilteredVariantRow = {
   homozygotes: 0,
   heterozygotes: 6,
   clinvarPlpInTrans: 1,
-  afRatio: 25,
   unsupportedReason: null,
 };
 
@@ -101,7 +101,7 @@ describe("buildComparisonRows / sortByEnrichment", () => {
 
   it("ranks an inconclusive fluke below a supported signal, however extreme its ratio", () => {
     const fluke: AnnotatedCohortVariant = { ...ANNOTATED, variant: "7-150974917-G-A", aouAllAc: 3, aouAllAn: 481436 };
-    const flukeMatched: FilteredVariantRow = { ...MATCHED, variant: "7-150974917-G-A", cohortAc: 1, cohortAn: 262, cohortAf: 0.0038, afRatio: 600 };
+    const flukeMatched: FilteredVariantRow = { ...MATCHED, variant: "7-150974917-G-A", cohortAc: 1, cohortAn: 262, cohortAf: 0.0038 };
     const rows = buildComparisonRows([fluke, ANNOTATED], [flukeMatched, MATCHED]);
     expect(rows[0].enrichment!.ratio).toBeGreaterThan(100);
     expect(rows[0].enrichment!.verdict).toBe("inconclusive");
@@ -112,7 +112,7 @@ describe("buildComparisonRows / sortByEnrichment", () => {
 
   it("joins cohort-wide and matched rows by variant, passes the ancestry breakdown through, and orders by support", () => {
     const flat: AnnotatedCohortVariant = { ...ANNOTATED, variant: "1-100-A-T", aouAllAc: 300, aouAllAn: 20000 };
-    const flatMatched: FilteredVariantRow = { ...MATCHED, variant: "1-100-A-T", cohortAc: 3, cohortAn: 200, cohortAf: 0.015, afRatio: 1 };
+    const flatMatched: FilteredVariantRow = { ...MATCHED, variant: "1-100-A-T", cohortAc: 3, cohortAn: 200, cohortAf: 0.015 };
     const rows = buildComparisonRows(
       [flat, ANNOTATED, { annotated: false, variant: "7-1-G-A" }],
       [MATCHED, flatMatched, { variant: "7-1-G-A", gene: null, consequence: null, hasStats: false, unsupportedReason: null }],
@@ -127,6 +127,29 @@ describe("buildComparisonRows / sortByEnrichment", () => {
 
     const sorted = sortByEnrichment(rows);
     expect(sorted.map((row) => row.variant)).toEqual(["2-122517541-C-G", "1-100-A-T", "7-1-G-A"]);
+  });
+});
+
+describe("summarizeVariant", () => {
+  const matched = (ac: number, an: number) => ({ ...MATCHED, cohortAc: ac, cohortAn: an, cohortAf: ac / an });
+
+  it("summarizes a comparison with an interval, without a p-value", () => {
+    const summary = summarizeVariant(ANNOTATED, MATCHED)!;
+    expect(summary.ci).not.toBeNull();
+    expect("pValue" in summary).toBe(false);
+  });
+
+  it("is null when the odds ratio is undetermined, rather than a placeholder 1", () => {
+    // Nobody carries the allele in either group.
+    expect(summarizeVariant({ ...ANNOTATED, aouAllAc: 0 }, matched(0, 200))).toBeNull();
+    // Every allele is an alternate in both groups.
+    expect(summarizeVariant({ ...ANNOTATED, aouAllAc: 10, aouAllAn: 10 }, matched(4, 4))).toBeNull();
+  });
+
+  it("is null without annotation, matched statistics or cohort counts", () => {
+    expect(summarizeVariant({ annotated: false, variant: "1-1-A-T" }, MATCHED)).toBeNull();
+    expect(summarizeVariant(ANNOTATED, null)).toBeNull();
+    expect(summarizeVariant({ ...ANNOTATED, aouAllAc: null }, MATCHED)).toBeNull();
   });
 });
 

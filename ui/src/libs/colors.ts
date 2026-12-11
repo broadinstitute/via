@@ -13,7 +13,7 @@
 
 /**
  * The favicon's navy: the tile behind the lens. It is the app's ink for titles and key figures, its
- * one interactive colour, and its brand colour, so the mark and the page it sits on agree. At 9.8:1
+ * one interactive color, and its brand color, so the mark and the page it sits on agree. At 9.8:1
  * on white it carries small text with room to spare.
  */
 const NAVY = "#074770";
@@ -68,8 +68,8 @@ const colors = {
   /**
    * The Condition breakdown's series: one hue per picked condition, in the order picked, then a
    * neutral for participants with more than one. Navy, teal and amber rather than the brand's
-   * green: green and the neutral are near-identical under red-green colour blindness. Checked
-   * pairwise for colour-vision separation (OKLab distance x100 >= 8 simulated, >= 15 normal).
+   * green: green and the neutral are near-identical under red-green color blindness. Checked
+   * pairwise for color-vision separation (OKLab distance x100 >= 8 simulated, >= 15 normal).
    */
   conditionA: "#074770",
   conditionB: "#2aa198",
