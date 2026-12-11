@@ -642,7 +642,7 @@ function verdictSentence(row: ComparisonRow, condition: string): ReactNode {
   const { cohort, matched, enrichment } = row;
   if (!cohort) return "This variant has no cohort-wide frequency, so there is nothing to compare against.";
   if (row.matchedUnsupported) return <ChrYUnsupported />;
-  if (!matched) return "No phenotype-matched statistics exist for this variant yet.";
+  if (!matched) return "No phenotype-matched statistics exist for this variant.";
   if (!enrichment) {
     const exceeds =
       cohort.aouAllAc !== null && cohort.aouAllAn !== null && (matched.cohortAc > cohort.aouAllAc || matched.cohortAn > cohort.aouAllAn);
@@ -666,7 +666,7 @@ function verdictSentence(row: ComparisonRow, condition: string): ReactNode {
       return (
         <>
           {counts}. Too few alleles to say
-          {enrichment.lean ? `; what there is leans toward ${enrichment.lean} than expected` : ""}
+          {enrichment.lean ? `; the point estimate is ${enrichment.lean === "more" ? "above" : "below"} what was expected` : ""}
           {enrichment.ci && enrichment.ci[0] > 1 && enrichment.matchedAc < MIN_ALLELES_FOR_ENRICHMENT
             ? `. The interval sits above 1, but ${MIN_ALLELES_FOR_ENRICHMENT} alleles are the minimum for a call.`
             : "."}

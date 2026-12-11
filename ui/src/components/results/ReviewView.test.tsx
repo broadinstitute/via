@@ -139,10 +139,10 @@ describe("ReviewView", () => {
     expect(evidence).toHaveTextContent("6 of 1000 hom · 6 het · 1 P/LP in trans");
     // Each tile closes with what its result means, in plain words.
     expect(within(evidence).getAllByRole("paragraph").map((p) => p.textContent)).toEqual([
-      "This difference is probably not a coincidence, even allowing for the 2 variants searched.",
+      "This difference is unlikely to be due to chance, even after correcting for the 2 variants searched.",
       "This allele is more common in this group than in the rest of the cohort.",
       "Of 100 people with Familial hypercholesterolemia, 6 were carriers of this allele.",
-      "This group has about 26× the copies you'd expect for its size.",
+      "This group carries about 26× the expected number of copies for its size.",
     ]);
     // Each of the four tiles explains itself; the section title doesn't need to.
     expect(within(evidence).getAllByRole("button", { name: "More information" })).toHaveLength(4);

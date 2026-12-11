@@ -8,16 +8,16 @@ const enrichment = (fields: Partial<Enrichment>) => ({ matchedAc: 5, expectedMat
 
 describe("pValueMeaning", () => {
   it("says unlikely to be chance when it clears 0.05 after correcting for every test", () => {
-    expect(pValueMeaning(0.001, 10)).toBe("This difference is probably not a coincidence, even allowing for the 10 variants searched.");
-    expect(pValueMeaning(0.01, 1)).toBe("This difference is probably not a coincidence.");
+    expect(pValueMeaning(0.001, 10)).toBe("This difference is unlikely to be due to chance, even after correcting for the 10 variants searched.");
+    expect(pValueMeaning(0.01, 1)).toBe("This difference is unlikely to be due to chance.");
   });
 
   it("says it could be chance when only the uncorrected p-value clears 0.05", () => {
-    expect(pValueMeaning(0.01, 10)).toBe("This difference looks real on its own, but with 10 variants searched, one like it can turn up by chance.");
+    expect(pValueMeaning(0.01, 10)).toBe("This difference is significant on its own, but not after correcting for the 10 variants searched.");
   });
 
   it("says it could easily be chance otherwise", () => {
-    expect(pValueMeaning(0.05, 1)).toBe("A difference this size could easily be a coincidence.");
+    expect(pValueMeaning(0.05, 1)).toBe("A difference of this size is consistent with chance.");
   });
 });
 
@@ -26,12 +26,12 @@ describe("oddsRatioMeaning", () => {
     expect(oddsRatioMeaning(enrichment({ ci: [1.2, 4] }))).toBe("This allele is more common in this group than in the rest of the cohort.");
     expect(oddsRatioMeaning(enrichment({ ci: [0.1, 0.8] }))).toBe("This allele is less common in this group than in the rest of the cohort.");
     expect(oddsRatioMeaning(enrichment({ ci: [0.6, 1.5] }))).toBe("This allele is about as common in this group as in the rest of the cohort.");
-    expect(oddsRatioMeaning(enrichment({ ci: [0.2, 5] }))).toBe("There isn't enough data yet to say whether this allele is more or less common here.");
+    expect(oddsRatioMeaning(enrichment({ ci: [0.2, 5] }))).toBe("The data are insufficient to say whether this allele is more or less common in this group.");
   });
 
   it("says there's nothing to compare without an interval", () => {
-    expect(oddsRatioMeaning(enrichment({ ci: null, matchedAc: 0 }))).toBe("No one in the cohort carries this variant, so there's nothing to compare.");
-    expect(oddsRatioMeaning(enrichment({ ci: null, matchedAc: 8 }))).toBe("Everyone in the cohort carries this variant, so there's nothing to compare.");
+    expect(oddsRatioMeaning(enrichment({ ci: null, matchedAc: 0 }))).toBe("No one in the cohort carries this allele, so no comparison is possible.");
+    expect(oddsRatioMeaning(enrichment({ ci: null, matchedAc: 8 }))).toBe("Everyone in the cohort carries this allele, so no comparison is possible.");
   });
 });
 
@@ -39,16 +39,16 @@ describe("observedMeaning", () => {
   const observed = (matchedAc: number, expectedMatchedAc: number) => observedMeaning(enrichment({ matchedAc, expectedMatchedAc }));
 
   it("reads none seen by how many were expected", () => {
-    expect(observed(0, 0)).toBe("No one in the cohort carries this variant, so none were expected.");
-    expect(observed(0, 0.4)).toBe("No copies were seen, consistent with the fewer than one expected for a group this size.");
-    expect(observed(0, 3)).toBe("No copies were seen, though a group this size would usually have some.");
+    expect(observed(0, 0)).toBe("No one in the cohort carries this allele, so none were expected.");
+    expect(observed(0, 0.4)).toBe("No copies were observed, consistent with the fewer than one expected for a group of this size.");
+    expect(observed(0, 3)).toBe("No copies were observed, although about 3.0 were expected for a group of this size.");
   });
 
   it("gives the fold when it's at least 1.5 either way", () => {
-    expect(observed(6, 2)).toBe("This group has about 3× the copies you'd expect for its size.");
-    expect(observed(3, 0)).toBe("Copies turned up where none would be expected.");
-    expect(observed(2, 6)).toBe("This group has fewer copies than you'd expect for its size.");
-    expect(observed(5, 4)).toBe("This group has about the number of copies you'd expect for its size.");
+    expect(observed(6, 2)).toBe("This group carries about 3× the expected number of copies for its size.");
+    expect(observed(3, 0)).toBe("Copies were observed although the cohort-wide frequency predicts none, so the two sources disagree.");
+    expect(observed(2, 6)).toBe("This group carries fewer copies than expected for its size.");
+    expect(observed(5, 4)).toBe("This group carries about the expected number of copies for its size.");
   });
 });
 
