@@ -309,6 +309,21 @@ def assign_persons(rng):
     return assignment
 
 
+def _with_descendants(concept_id):
+    return {concept_id} | {d for d, _ in ANCESTOR_EDGES.get(concept_id, [])}
+
+
+def use_case_persons(case, assignment):
+    """The participants a search for the use case's condition matches: its concept and descendants."""
+    persons = set()
+    for concept_id in _with_descendants(case.condition.concept_id):
+        persons.update(assignment.get(concept_id, []))
+    if len(persons) != case.condition.participants:
+        raise SystemExit(f"ERROR: use case {case.key}: {len(persons)} participants "
+                         f"generated, {case.condition.participants} declared")
+    return persons
+
+
 def build_condition_occurrence(rng, assignment):
     """
     1-5 occurrence rows per (person, concept), with varied dates, so that
