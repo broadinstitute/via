@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeEnrichment, computeOddsRatio, fisherTwoSided } from "./statistics";
+import { computeComparison, computeEnrichment, computeOddsRatio, fisherTwoSided } from "./statistics";
 
 describe("computeEnrichment", () => {
   it("calls a departure enriched only when the whole interval sits above 1", () => {
@@ -268,5 +268,21 @@ describe("fisherTwoSided", () => {
   it("returns 1 for a table with no information", () => {
     expect(fisherTwoSided(0, 10, 0, 10)).toBe(1);
     expect(fisherTwoSided(5, 0, 5, 0)).toBe(1);
+  });
+});
+
+describe("computeComparison", () => {
+  it("is computeEnrichment without the p-value", () => {
+    const full = computeEnrichment(12, 770, 5577, 475065)!;
+    const { pValue, ...rest } = full;
+    expect(pValue).toBeGreaterThan(0);
+    const comparison = computeComparison(12, 770, 5577, 475065)!;
+    expect(comparison).toEqual(rest);
+    expect("pValue" in comparison).toBe(false);
+  });
+
+  it("rejects the same counts computeEnrichment does", () => {
+    expect(computeComparison(5, 100, 3, 1000)).toBeNull();
+    expect(computeComparison(0, 0, 3, 1000)).toBeNull();
   });
 });

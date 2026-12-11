@@ -13,7 +13,7 @@ import type {
   GnomadSubpopCode,
   SubpopCode,
 } from "../types/results";
-import { computeEnrichment, type Enrichment } from "./statistics";
+import { computeComparison, computeEnrichment, type Comparison, type Enrichment } from "./statistics";
 import { AOU_SUBPOP_CODES } from "./subpopulations";
 
 /**
@@ -58,22 +58,44 @@ export interface ComparisonRow {
   enrichment: Enrichment | null;
 }
 
+/**
+ * One variant's matched-vs-rest comparison without the Fisher p-value, which the table doesn't
+ * show and which is the costly part. Null when it's unannotated, either side lacks counts, or
+ * the odds ratio is undetermined: with no alternate alleles in either group, or only alternate
+ * alleles in both, the margins allow one table and computeComparison reports a placeholder 1 with
+ * no interval, which the table would otherwise sort, show and export as a real estimate.
+ */
+export function summarizeVariant(cohort: CohortVariantRow, matched: FilteredVariantWithStats | null): Comparison | null {
+  if (!cohort.annotated || !matched || cohort.aouAllAc === null || cohort.aouAllAn === null) return null;
+  const comparison = computeComparison(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn);
+  return comparison?.ci ? comparison : null;
+}
+
+/** summarizeVariant with the p-value and ancestry adjustment Review shows. */
+export function compareVariant(
+  cohort: CohortVariantRow,
+  matched: FilteredVariantWithStats | null,
+  ancestryBreakdown: BreakdownSegment[] = [],
+): Enrichment | null {
+  if (!cohort.annotated || !matched || cohort.aouAllAc === null || cohort.aouAllAn === null) return null;
+  return computeEnrichment(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn, {
+    expectedAdjustedAc: ancestryAdjustedExpectation(cohort, ancestryBreakdown),
+  });
+}
+
 /** The merged rows with each one's enrichment computed, keeping the candidate list's order. */
 export function buildComparisonRows(
   cohortVariants: CohortVariantRow[],
   filteredVariants: FilteredVariantRow[],
   ancestryBreakdown: BreakdownSegment[] = [],
 ): ComparisonRow[] {
-  return mergeVariantRows(cohortVariants, filteredVariants).map(({ variant, cohort: row, matched, matchedUnsupported }) => {
-    const cohort = row.annotated ? row : null;
-    const enrichment =
-      cohort && matched && cohort.aouAllAc !== null && cohort.aouAllAn !== null
-        ? computeEnrichment(matched.cohortAc, matched.cohortAn, cohort.aouAllAc, cohort.aouAllAn, {
-            expectedAdjustedAc: ancestryAdjustedExpectation(cohort, ancestryBreakdown),
-          })
-        : null;
-    return { variant, cohort, matched, matchedUnsupported, enrichment };
-  });
+  return mergeVariantRows(cohortVariants, filteredVariants).map(({ variant, cohort: row, matched, matchedUnsupported }) => ({
+    variant,
+    cohort: row.annotated ? row : null,
+    matched,
+    matchedUnsupported,
+    enrichment: compareVariant(row, matched, ancestryBreakdown),
+  }));
 }
 
 /**

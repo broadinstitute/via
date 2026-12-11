@@ -213,7 +213,7 @@ describe("VariantsPanel", () => {
 
     // One cell across the four matched columns and down every row.
     const prompt = screen.getByTestId("phenotype-prompt-cell");
-    expect(prompt).toHaveAttribute("colspan", "4");
+    expect(prompt).toHaveAttribute("colspan", "5");
     expect(prompt).toHaveAttribute("rowspan", "2");
     expect(within(prompt).getByTestId("phenotype-filter-illustration")).toBeInTheDocument();
     expect(prompt).toHaveTextContent("Compare with a phenotype");
@@ -227,7 +227,7 @@ describe("VariantsPanel", () => {
     const headers = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
     expect(headers.findIndex((h) => h?.startsWith("P/LP in trans"))).toBeGreaterThan(headers.indexOf("pLOF"));
     expect(headers.indexOf("pLOF")).toBeGreaterThan(headers.indexOf("ClinVar"));
-    expect(screen.getByRole("columnheader", { name: /^Phenotype-matched participants/ })).toHaveAttribute("colspan", "4");
+    expect(screen.getByRole("columnheader", { name: /^Phenotype-matched participants/ })).toHaveAttribute("colspan", "5");
     const firstRow = screen.getByText("2-122517541-C-G").closest("tr")!;
     expect(firstRow.lastElementChild).toBe(prompt);
 
@@ -301,7 +301,7 @@ describe("VariantsPanel", () => {
     const message = screen.getByText(cellWithText("Not observed in All of Us"));
     // Four source, four matched, two annotation. The pinned Gene, Consequence and ClinVar columns
     // are one empty cell before it, so the pinned block keeps its edge on this row too.
-    expect(message).toHaveAttribute("colspan", "10");
+    expect(message).toHaveAttribute("colspan", "11");
     expect(message.previousElementSibling).toHaveAttribute("colspan", "3");
     expect(message.previousElementSibling).toHaveTextContent("");
     expect(message.getAttribute("title")).toMatch(/only includes variants observed in All of Us/);
@@ -319,7 +319,7 @@ describe("VariantsPanel", () => {
     // Not "Not observed in All of Us": the row shows an All of Us frequency right beside it.
     expect(screen.queryByText(cellWithText("Not observed in All of Us"))).not.toBeInTheDocument();
     const message = screen.getByText(cellWithText("No matched statistics"));
-    expect(message).toHaveAttribute("colspan", "4");
+    expect(message).toHaveAttribute("colspan", "5");
     expect(screen.getByText("LDLR")).toBeInTheDocument();
     expect(screen.getByText("24 / 2,000")).toBeInTheDocument();
   });
@@ -391,5 +391,66 @@ describe("VariantsPanel", () => {
     cleanup();
     renderPanel([NOT_IN_AOU], []);
     expect(screen.getByText(cellWithText("Not observed in All of Us"))).not.toHaveStyle({ left: "0px" });
+  });
+
+  describe("odds ratio column", () => {
+    const ENRICHED: FilteredVariantRow = { ...MATCHED, cohortAc: 12, cohortAn: 98, cohortAf: 12 / 98 };
+
+    it("sits after the matched columns, before the gnomAD columns", () => {
+      renderPanel([IN_AOU_ONLY], [ENRICHED]);
+      const headers = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim() ?? "");
+      const odds = headers.findIndex((h) => /^Odds ratio/.test(h));
+      expect(odds).toBeGreaterThan(headers.findIndex((h) => h.startsWith("P/LP in trans")));
+      // The gnomAD columns start at the second "Max subpop" (the first is All of Us's).
+      expect(odds).toBeLessThan(headers.lastIndexOf("Max subpop"));
+    });
+
+    /** The odds ratio's cell: four cells right of the matched frequency (Hom, Het, P/LP in trans between). */
+    const oddsCell = (matchedAf: string) => {
+      let cell: HTMLElement = screen.getByText(matchedAf).closest("td")!;
+      for (let i = 0; i < 4; i++) cell = cell.nextElementSibling as HTMLElement;
+      return cell;
+    };
+
+    it("names the interval in the header, as the frequency header names its counts", () => {
+      renderPanel([IN_AOU_ONLY], [ENRICHED]);
+      expect(screen.getByRole("columnheader", { name: /^Odds ratio.*95% CI/ })).toBeInTheDocument();
+    });
+
+    it("colors the value as Review colors its verdict, with the interval beneath and in the hover", async () => {
+      renderPanel([IN_AOU_ONLY], [ENRICHED]);
+      const anchor = oddsCell("0.1224").firstElementChild as HTMLElement;
+      const [value, interval] = Array.from(anchor.children) as HTMLElement[];
+      expect(value).toHaveStyle({ color: "#a32d2d" });
+      expect(interval.textContent).toMatch(/^[\d.,e-]+ – [\d.,e∞-]+$/);
+      expect(interval).not.toHaveStyle({ color: "#a32d2d" });
+      expect(Number(value.textContent!.replace(/,/g, ""))).toBeGreaterThan(1);
+      // A visually hidden verdict follows for screen readers, and the cell takes keyboard focus to show the tooltip.
+      expect(anchor).toHaveAttribute("tabindex", "0");
+      expect(anchor).toHaveTextContent(/— Enriched$/);
+
+      fireEvent.mouseEnter(anchor);
+      const tip = await screen.findByText(/^Enriched/);
+      expect(tip.textContent).toMatch(/95% CI [\d.,e-]+ – [\d.,e∞-]+$/);
+
+      // Too few matched alleles for an enrichment call: the ratio is shown, greyed.
+      cleanup();
+      renderPanel([IN_AOU_ONLY], [MATCHED]);
+      expect((oddsCell("0.0204").firstElementChild as HTMLElement).children[0]).not.toHaveStyle({ color: "#a32d2d" });
+    });
+
+    it("shows an undetermined ratio as unavailable, not as 1", () => {
+      // Every allele is an alternate in both the matched group and the cohort: one possible table, no interval.
+      const everyAllele = { ...IN_AOU_ONLY, aouAllAc: 10, aouAllAn: 10 };
+      renderPanel([everyAllele], [{ ...MATCHED, cohortAc: 4, cohortAn: 4, cohortAf: 1 }]);
+      const cell = oddsCell("1.0000");
+      expect(cell).toHaveTextContent(/^—$/);
+      expect(cell.querySelector("[data-not-available]")).not.toBeNull();
+    });
+
+    it("sorts by the ratio once a phenotype filter is set", () => {
+      renderPanel([IN_AOU_ONLY], [ENRICHED]);
+      expect(screen.getByRole("button", { name: "Sort Odds ratio" })).toBeInTheDocument();
+    });
   });
 });

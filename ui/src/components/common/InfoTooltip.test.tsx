@@ -119,7 +119,7 @@ describe("InfoTooltip", () => {
     expect(tooltip.textContent).toBe("First paragraph.\n\nSecond paragraph.");
   });
 
-  it("is muted until hovered, then takes the accent colour", () => {
+  it("is muted until hovered, then takes the accent color", () => {
     render(<InfoTooltip text={TEXT} />);
     const icon = screen.getByRole("button", { name: "More information" });
     const muted = "rgb(149, 152, 166)";
@@ -132,7 +132,7 @@ describe("InfoTooltip", () => {
     expect(icon).toHaveStyle({ color: muted });
   });
 
-  it("stays in the accent colour while its tooltip is open", () => {
+  it("stays in the accent color while its tooltip is open", () => {
     render(<InfoTooltip text={TEXT} />);
     const icon = screen.getByRole("button", { name: "More information" });
 

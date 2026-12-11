@@ -28,7 +28,7 @@ describe("ClinvarBadge", () => {
     expect(plain.firstChild).toHaveAttribute("title", "ClinVar: Benign");
   });
 
-  it("is a tinted pill in the classification's colour, one width for every split badge", () => {
+  it("is a tinted pill in the classification's color, one width for every split badge", () => {
     const { container } = render(<ClinvarBadge significance="VUS" stars={2} />);
     expect(container.firstChild).toHaveStyle({
       backgroundColor: colors.bgWarning,

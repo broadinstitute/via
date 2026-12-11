@@ -11,9 +11,10 @@ import colors, { alpha, sourceTints } from "../../libs/colors";
 import { useHoveredKey } from "../../libs/hooks";
 import * as Style from "../../libs/style";
 import type { ClinVarSignificance, CohortVariantRow, FilteredVariantRow } from "../../types/results";
-import { mergeVariantRows, type MergedVariantRow } from "../../utils/comparison";
+import { mergeVariantRows, summarizeVariant, type MergedVariantRow } from "../../utils/comparison";
 import { clinvarSearchUrl, gnomadVariantUrl } from "../../utils/externalLinks";
-import { exactAf, formatAcAn, formatAf, formatInt } from "../../utils/format";
+import { exactAf, formatAcAn, formatAf, formatInt, formatInterval, formatSig } from "../../utils/format";
+import type { Comparison } from "../../utils/statistics";
 import { describeAlternatives } from "../../utils/phenotypes";
 import { isParseableVariant } from "../../utils/variants";
 import { buildVariantsTsv } from "../../utils/tsv/variantsTsv";
@@ -32,6 +33,7 @@ import PhenotypeFilterPrompt from "./PhenotypeFilterPrompt";
 import { useTooltip } from "../common/useTooltip";
 import PopulationFrequencyTable from "./PopulationFrequencyTable";
 import ResultsPanel from "./ResultsPanel";
+import { verdictTone } from "./verdictTone";
 
 /**
  * Whether this cell's badge says more than it shows: conflicting ClinVar submissions, or a LOFTEE
@@ -109,6 +111,10 @@ const styles = {
   headerCell: {
     ...Style.table.headerCell,
     boxShadow: `inset 0 -1px 0 0 ${colors.border}`,
+  },
+  headerRow: {
+    display: "inline-flex",
+    alignItems: "center",
   },
   groupHeaderCell: {
     height: GROUP_HEADER_HEIGHT,
@@ -207,9 +213,12 @@ const styles = {
     fontSize: 11,
     color: colors.textSecondary,
   },
-  // The header stays one line, naming both lines of the cell beneath it.
+  // The header's second line, under its name just as the counts or interval sit under the figure
+  // in the cell beneath. A block, so it stays in the label's own text flow (see InfoLabel).
   stackHeaderSecondary: {
-    marginLeft: 4,
+    display: "block",
+    marginTop: 2,
+    fontSize: 11,
     fontWeight: 500,
     color: colors.textMuted,
   },
@@ -404,8 +413,8 @@ const AOU_COLUMN_IDS = ["aouSubpop", "aouFreq"] as const;
 const GNOMAD_COLUMN_IDS = ["gnomadSubpop", "gnomadFreq"] as const;
 const ANNOTATION_COLUMN_IDS = ["spliceAi", "plof"] as const;
 // The AF ratio isn't a column: Review states it with the interval behind it, which a bare ratio
-// in a cell can't.
-const MATCHED_COLUMN_IDS = ["matchedFreq", "homozygotes", "heterozygotes", "clinvarPlpInTrans"] as const;
+// in a cell can't. The odds ratio is, with its interval in the cell's tooltip.
+const MATCHED_COLUMN_IDS = ["matchedFreq", "homozygotes", "heterozygotes", "clinvarPlpInTrans", "oddsRatio"] as const;
 
 const TINT_COLUMN_IDS: Record<Tint, Set<string>> = {
   aou: new Set(AOU_COLUMN_IDS),
@@ -430,6 +439,7 @@ const SORT_LABELS: Record<string, string> = {
   homozygotes: "Homozygotes",
   heterozygotes: "Heterozygotes",
   clinvarPlpInTrans: "P/LP in trans",
+  oddsRatio: "Odds ratio",
   clinvar: "ClinVar",
   spliceAi: "SpliceAI",
   plof: "pLOF",
@@ -543,7 +553,7 @@ const UNPARSEABLE_GROUP: MissingGroup = {
   title: UNPARSEABLE_TITLE,
 };
 
-// The chevron takes its colour from its cell, which the row loop sets to the accent while the
+// The chevron takes its color from its cell, which the row loop sets to the accent while the
 // row is hovered or expanded: the affordance is easy to miss at rest, so it brightens wherever
 // the pointer is, not only when it's over the 16px button itself.
 const EXPAND_TOOLTIP = "Expand for ClinVar detail and population frequencies";
@@ -605,10 +615,43 @@ function FrequencyCell({ af, ac, an }: { af: number; ac: number; an: number }) {
   );
 }
 
+/**
+ * The odds ratio of matched participants against the rest of the cohort, in the ink of Review's
+ * verdict for the variant (enriched red, depleted blue, similar and inconclusive greyed), so a
+ * glance down the column reads like Review's rail. The 95% interval sits beneath it, and with the
+ * verdict is repeated in the app's tooltip (not a native title, which the browser holds back for
+ * a second).
+ */
+function OddsRatioCell({ enrichment }: { enrichment: Comparison | null }) {
+  // No comparison, or an undetermined ratio (see summarizeVariant).
+  if (!enrichment) return <NotAvailable />;
+  return <OddsRatioValue enrichment={enrichment} />;
+}
+
+function OddsRatioValue({ enrichment }: { enrichment: Comparison }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const tone = verdictTone(enrichment);
+  const decisive = enrichment.verdict === "enriched" || enrichment.verdict === "depleted";
+  const tooltip = useTooltip(
+    ref,
+    `${tone.word}\n${enrichment.ci ? `95% CI ${formatInterval(enrichment.ci)}` : "No confidence interval"}`,
+  );
+  return (
+    <span ref={ref} tabIndex={0} style={styles.stack} {...tooltip.anchorProps}>
+      <span style={{ color: tone.ink, fontWeight: decisive ? 600 : undefined }}>{formatSig(enrichment.oddsRatio)}</span>
+      <span style={styles.stackSecondary}>{enrichment.ci ? formatInterval(enrichment.ci) : "no CI"}</span>
+      <span style={Style.elements.visuallyHidden}>
+        {` — ${tone.word}`}
+      </span>
+      {tooltip.bubble}
+    </span>
+  );
+}
+
 function FrequencyHeader({ tooltip }: { tooltip?: ReactNode }) {
   const label = (
     <>
-      AF<span style={styles.stackHeaderSecondary}>· AC / AN</span>
+      AF<span style={styles.stackHeaderSecondary}>AC / AN</span>
     </>
   );
   return tooltip ? <InfoLabel tooltip={tooltip}>{label}</InfoLabel> : <span>{label}</span>;
@@ -681,6 +724,10 @@ export default function VariantsPanel({
   onAddPhenotypeFilter,
 }: VariantsPanelProps) {
   const rows = useMemo(() => mergeVariantRows(cohortVariants, filteredVariants), [cohortVariants, filteredVariants]);
+  const enrichments = useMemo(
+    () => new Map(rows.map((row) => [row.variant, summarizeVariant(row.cohort, row.matched)])),
+    [rows],
+  );
   const [expandedVariants, setExpandedVariants] = useState<Set<string>>(new Set());
   const [sorting, setSorting] = useState<SortingState>([]);
   const { hoveredKey: hoveredRow, hoverProps: rowHoverProps } = useHoveredKey<string>();
@@ -870,6 +917,17 @@ export default function VariantsPanel({
             cell: ({ row }) => row.original.matched?.clinvarPlpInTrans ?? <NotAvailable />,
             sortUndefined: "last",
           }),
+          columnHelper.accessor((row) => enrichments.get(row.variant)?.oddsRatio, {
+            id: "oddsRatio",
+            enableSorting: hasPhenotypeFilter,
+            header: () => (
+              <InfoLabel tooltip="Odds of carrying this allele among phenotype-matched participants over the odds among the rest of the cohort, with its 95% confidence interval beneath. Above 1 is more common in the matched group. Colored red when the interval sits above 1, blue below 1.">
+                Odds ratio<span style={styles.stackHeaderSecondary}>95% CI</span>
+              </InfoLabel>
+            ),
+            cell: ({ row }) => <OddsRatioCell enrichment={enrichments.get(row.original.variant) ?? null} />,
+            sortUndefined: "last",
+          }),
         ]),
       }),
         ],
@@ -946,7 +1004,7 @@ export default function VariantsPanel({
       }),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [columnHelper, expandedVariants, participantCount, phenotypes, hasPhenotypeFilter],
+    [columnHelper, enrichments, expandedVariants, participantCount, phenotypes, hasPhenotypeFilter],
   );
 
   // Each pinned column sticks at the left edge plus the widths of the pinned columns before it.
@@ -1091,7 +1149,9 @@ export default function VariantsPanel({
                         >
                           {(header.column.id === PINNED_GROUP_ID || header.column.id === LAST_PINNED_COLUMN_ID) && seam}
                           {header.isPlaceholder ? null : (
-                            <>
+                            // A sortable header is a row of its label and the sort button, centred on each
+                            // other so the button sits mid-cell beside a label of one line or two.
+                            <span style={sortable ? styles.headerRow : undefined}>
                               {flexRender(header.column.columnDef.header, header.getContext())}
                               {sortable && (
                                 // The whole header cell sorts on click for mouse users; this button
@@ -1116,7 +1176,7 @@ export default function VariantsPanel({
                                   <SortIcon direction={sortDirection || "none"} size={11} aria-hidden="true" />
                                 </button>
                               )}
-                            </>
+                            </span>
                           )}
                         </th>
                       );

@@ -256,10 +256,10 @@ export const buttons = {
 } as const satisfies Record<string, CSSProperties>;
 
 /**
- * A 1px solid border, written as longhands for anything whose border colour changes on hover or
+ * A 1px solid border, written as longhands for anything whose border color changes on hover or
  * focus. With the `border` shorthand plus a `borderColor` override, React deletes the override
- * when the state ends instead of restoring the colour, and the border falls back to the text
- * colour -- a near-black outline. Longhands keep `borderColor` a key React always sets.
+ * when the state ends instead of restoring the color, and the border falls back to the text
+ * color -- a near-black outline. Longhands keep `borderColor` a key React always sets.
  */
 export function stateBorder(color: string): CSSProperties {
   return { borderWidth: 1, borderStyle: "solid", borderColor: color };

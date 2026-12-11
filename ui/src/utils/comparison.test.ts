@@ -7,6 +7,7 @@ import {
   largestMatchedAncestry,
   mergeVariantRows,
   sortByEnrichment,
+  summarizeVariant,
 } from "./comparison";
 
 const ANNOTATED: AnnotatedCohortVariant = {
@@ -126,6 +127,29 @@ describe("buildComparisonRows / sortByEnrichment", () => {
 
     const sorted = sortByEnrichment(rows);
     expect(sorted.map((row) => row.variant)).toEqual(["2-122517541-C-G", "1-100-A-T", "7-1-G-A"]);
+  });
+});
+
+describe("summarizeVariant", () => {
+  const matched = (ac: number, an: number) => ({ ...MATCHED, cohortAc: ac, cohortAn: an, cohortAf: ac / an });
+
+  it("summarizes a comparison with an interval, without a p-value", () => {
+    const summary = summarizeVariant(ANNOTATED, MATCHED)!;
+    expect(summary.ci).not.toBeNull();
+    expect("pValue" in summary).toBe(false);
+  });
+
+  it("is null when the odds ratio is undetermined, rather than a placeholder 1", () => {
+    // Nobody carries the allele in either group.
+    expect(summarizeVariant({ ...ANNOTATED, aouAllAc: 0 }, matched(0, 200))).toBeNull();
+    // Every allele is an alternate in both groups.
+    expect(summarizeVariant({ ...ANNOTATED, aouAllAc: 10, aouAllAn: 10 }, matched(4, 4))).toBeNull();
+  });
+
+  it("is null without annotation, matched statistics or cohort counts", () => {
+    expect(summarizeVariant({ annotated: false, variant: "1-1-A-T" }, MATCHED)).toBeNull();
+    expect(summarizeVariant(ANNOTATED, null)).toBeNull();
+    expect(summarizeVariant({ ...ANNOTATED, aouAllAc: null }, MATCHED)).toBeNull();
   });
 });
 

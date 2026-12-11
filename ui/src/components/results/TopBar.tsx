@@ -87,7 +87,7 @@ const styles = {
   },
   /**
    * A box squared to the inputs' radius, only as wide as its cells, which hairlines divide. The
-   * cells stretch to its height so the edit cell's fill runs edge to edge. Page-coloured against
+   * cells stretch to its height so the edit cell's fill runs edge to edge. Page-colored against
    * the white bar, so it reads as a field; goes white while the drawer is open, via inputs.focused.
    */
   searchBox: {
