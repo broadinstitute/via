@@ -338,7 +338,7 @@ describe("VariantsPanel", () => {
     );
   });
 
-  it("opens Review on a variant from its expanded detail, and offers no control without a handler", () => {
+  it("opens Review on a variant from its expanded detail, but not for one missing from All of Us or without a handler", () => {
     const onReview = vi.fn();
     renderPanel([IN_AOU_ONLY, NOT_IN_AOU], [MATCHED, NOT_MATCHED], { onReview });
     // Nothing in the row itself: the action lives with the detail.
@@ -351,10 +351,12 @@ describe("VariantsPanel", () => {
     // Opening Review leaves the row as it was.
     expect(document.getElementById("variant-detail-2-122517541-C-G")).toBeInTheDocument();
 
-    // A variant not in All of Us can still be reviewed from its (empty) detail.
+    // A variant not in All of Us has nothing to review, so its (empty) detail offers no button.
     fireEvent.click(screen.getByRole("button", { name: "Expand row for more detail" }));
-    fireEvent.click(within(document.getElementById("variant-detail-7-55181378-G-A")!).getByRole("button", { name: "Review this variant" }));
-    expect(onReview).toHaveBeenLastCalledWith("7-55181378-G-A");
+    const missing = document.getElementById("variant-detail-7-55181378-G-A")!;
+    expect(within(missing).getByText(/Not observed in/)).toBeInTheDocument();
+    expect(within(missing).queryByRole("button", { name: /Review this variant/ })).not.toBeInTheDocument();
+    expect(onReview).toHaveBeenCalledTimes(1);
     cleanup();
 
     renderPanel([IN_AOU_ONLY], [MATCHED]);

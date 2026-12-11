@@ -1372,7 +1372,7 @@ export default function VariantsPanel({
                               </div>
                             </div>
                           )}
-                          {onReview && (
+                          {onReview && cohort.annotated && (
                             <div style={styles.detailActions}>
                               <Clickable
                                 style={Style.buttons.accent}

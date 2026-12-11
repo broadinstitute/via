@@ -18,6 +18,13 @@ import {
   formatRatio,
   formatSig,
 } from "../../utils/format";
+import {
+  carriersMeaning,
+  EVIDENCE_TOOLTIPS,
+  observedMeaning,
+  oddsRatioMeaning,
+  pValueMeaning,
+} from "../../utils/evidenceMeanings";
 import { MIN_ALLELES_FOR_ENRICHMENT, SIMILARITY_FOLD } from "../../utils/statistics";
 import { SUBPOP_COLOR, SUBPOP_LABEL } from "../../utils/subpopulations";
 import AllOfUs from "../common/AllOfUs";
@@ -192,7 +199,8 @@ const styles = {
     minHeight: 38,
     color: colors.textBody,
   },
-  // Evidence: a row of stat tiles, each a label over a headline figure over a short reading of it.
+  // Evidence: a row of stat tiles, each a label over a headline figure over its support, closed by
+  // a sentence saying in plain words what the result means.
   evidence: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
@@ -230,6 +238,14 @@ const styles = {
     lineHeight: "15px",
     minHeight: 30,
     color: colors.textSecondary,
+  },
+  // Starts on the same line in every tile, since the note above it always takes two lines.
+  tileMeaning: {
+    paddingTop: 8,
+    borderTop: `1px solid ${colors.border}`,
+    fontSize: 12,
+    lineHeight: "17px",
+    color: colors.textBody,
   },
   // Head to head and ancestry share one table treatment.
   table: {
@@ -420,12 +436,7 @@ export default function ReviewDetail({
 
       {enrichment && matched && (
         <section style={styles.section} aria-labelledby="reviewEvidence">
-          <SectionTitle
-            id="reviewEvidence"
-            tooltip="What stands behind the verdict. The test and the odds ratio compare matched participants with the rest of the cohort."
-          >
-            Evidence
-          </SectionTitle>
+          <SectionTitle id="reviewEvidence">Evidence</SectionTitle>
           <div style={styles.evidence}>
             <StatTile
               label="Fisher's exact p"
@@ -435,12 +446,8 @@ export default function ReviewDetail({
                   ? `${formatPValue(Math.min(1, enrichment.pValue * candidateCount))} after Bonferroni, ${candidateCount} tests`
                   : "one test"
               }
-              tooltip={
-                "The chance of seeing a split of alternate alleles between matched participants and the rest of the cohort at least this uneven, if the phenotype filter made no difference. " +
-                "Smaller is stronger evidence. Exact rather than approximate, so it holds up at the small counts typical here. " +
-                "The figure underneath is the same p-value multiplied by the number of variants under review (Bonferroni), " +
-                "the bar it must clear once you allow for having tested every candidate."
-              }
+              meaning={pValueMeaning(enrichment.pValue, candidateCount)}
+              tooltip={EVIDENCE_TOOLTIPS.pValue}
             />
             <StatTile
               label="Odds ratio"
@@ -454,11 +461,21 @@ export default function ReviewDetail({
                     ? "no carriers on either side"
                     : "every allele is a carrier on both sides"
               }
-              tooltip={
-                "The odds of carrying this allele among matched participants divided by the odds among everyone else in the cohort: the standard case–control effect size, and the one that pairs with Fisher's test. " +
-                "Above 1 means more common in the matched group. For a rare variant it is nearly the same as the fold change in the verdict; for a common one it runs higher. " +
-                "The 95% interval underneath is exact, from the same model as Fisher's test, and it is what decides the verdict. With no carriers on one side, one end stays open: the data can only rule out a difference in the other direction."
+              meaning={oddsRatioMeaning(enrichment)}
+              tooltip={EVIDENCE_TOOLTIPS.oddsRatio}
+            />
+            <StatTile
+              label="Matched carriers"
+              value={
+                <>
+                  {formatInt(matched.homozygotes + matched.heterozygotes)}
+                  <Connective>of</Connective>
+                  {formatInt(participantCount)}
+                </>
               }
+              note={`${formatInt(matched.homozygotes)} hom · ${formatInt(matched.heterozygotes)} het · ${formatInt(matched.clinvarPlpInTrans)} P/LP in trans`}
+              meaning={carriersMeaning(matched, participantCount, describeAlternatives(phenotypes))}
+              tooltip={EVIDENCE_TOOLTIPS.carriers}
             />
             <StatTile
               label="Observed vs expected"
@@ -474,27 +491,8 @@ export default function ReviewDetail({
                   ? `${formatExpected(enrichment.expectedAdjustedAc)} expected adjusting for ancestry`
                   : "expected at the cohort-wide rate"
               }
-              tooltip={
-                "Alternate alleles actually seen among matched participants, against how many the cohort-wide frequency predicts for a group this size. " +
-                "The gap between the two is the signal in its most direct form. " +
-                "The adjusted figure underneath re-weights that expectation by the matched cohort's ancestry makeup, using the variant's frequency in each All of Us ancestry group; " +
-                "if it differs much from the cohort-wide expectation, ancestry rather than the phenotype filter may explain part of the gap."
-              }
-            />
-            <StatTile
-              label="Matched carriers"
-              value={
-                <>
-                  {formatInt(matched.homozygotes + matched.heterozygotes)}
-                  <Connective>of</Connective>
-                  {formatInt(participantCount)}
-                </>
-              }
-              note={`${formatInt(matched.homozygotes)} hom · ${formatInt(matched.heterozygotes)} het · ${formatInt(matched.clinvarPlpInTrans)} P/LP in trans`}
-              tooltip={
-                "How many of the matched participants carry at least one copy of this allele, split into homozygous and heterozygous carriers. " +
-                "For a recessive condition, homozygotes and carriers with a ClinVar pathogenic or likely pathogenic variant in trans are the participants whose genotype could explain their phenotype."
-              }
+              meaning={observedMeaning(enrichment)}
+              tooltip={EVIDENCE_TOOLTIPS.observed}
             />
           </div>
         </section>
@@ -659,7 +657,7 @@ function verdictSentence(row: ComparisonRow, condition: string): ReactNode {
   const { cohort, matched, enrichment } = row;
   if (!cohort) return "This variant has no cohort-wide frequency, so there is nothing to compare against.";
   if (row.matchedUnsupported) return <ChrYUnsupported />;
-  if (!matched) return "No phenotype-matched statistics exist for this variant yet.";
+  if (!matched) return "No phenotype-matched statistics exist for this variant.";
   if (!enrichment) {
     const exceeds =
       cohort.aouAllAc !== null && cohort.aouAllAn !== null && (matched.cohortAc > cohort.aouAllAc || matched.cohortAn > cohort.aouAllAn);
@@ -683,7 +681,7 @@ function verdictSentence(row: ComparisonRow, condition: string): ReactNode {
       return (
         <>
           {counts}. Too few alleles to say
-          {enrichment.lean ? `; what there is leans toward ${enrichment.lean} than expected` : ""}
+          {enrichment.lean ? `; the point estimate is ${enrichment.lean === "more" ? "above" : "below"} what was expected` : ""}
           {enrichment.ci && enrichment.ci[0] > 1 && enrichment.matchedAc < MIN_ALLELES_FOR_ENRICHMENT
             ? `. The interval sits above 1, but ${MIN_ALLELES_FOR_ENRICHMENT} alleles are the minimum for a call.`
             : "."}
@@ -697,11 +695,13 @@ interface StatTileProps {
   /** The headline figure; join two figures with <Connective>. */
   value: ReactNode;
   note: string;
+  /** One short sentence saying what this result means, in plain words. */
+  meaning: string;
   /** What the figure is and how to read it, for the info icon beside the label. */
   tooltip: string;
 }
 
-function StatTile({ label, value, note, tooltip }: StatTileProps) {
+function StatTile({ label, value, note, meaning, tooltip }: StatTileProps) {
   return (
     <div style={styles.tile}>
       <span style={Style.elements.eyebrow}>
@@ -709,6 +709,7 @@ function StatTile({ label, value, note, tooltip }: StatTileProps) {
       </span>
       <span style={styles.tileValue}>{value}</span>
       <span style={styles.tileNote}>{note}</span>
+      <p style={{ ...styles.tileMeaning, margin: 0 }}>{meaning}</p>
     </div>
   );
 }
