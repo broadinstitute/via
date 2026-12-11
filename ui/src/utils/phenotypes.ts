@@ -1,9 +1,9 @@
 import type { ConditionConcept } from "../api/conditions";
 
 /**
- * How many phenotypes one search can filter by. A product choice, not the backend's, which takes
- * any number; past a few names the top bar's badge shortens to "First +N more". A participant is
- * matched by any of them (see api/conditions.ts).
+ * How many phenotypes one search can filter by. We chose 7 based on user feedback
+ * and the fact that the search results are not very useful if you filter by too many phenotypes.
+ * The backend queries should be able to support more, but we haven't tested it at scale.
  */
 export const PHENOTYPES_LIMIT = 7;
 
