@@ -18,7 +18,13 @@ import {
   formatRatio,
   formatSig,
 } from "../../utils/format";
-import { carriersMeaning, observedMeaning, oddsRatioMeaning, pValueMeaning } from "../../utils/evidenceMeanings";
+import {
+  carriersMeaning,
+  EVIDENCE_TOOLTIPS,
+  observedMeaning,
+  oddsRatioMeaning,
+  pValueMeaning,
+} from "../../utils/evidenceMeanings";
 import { MIN_ALLELES_FOR_ENRICHMENT, SIMILARITY_FOLD } from "../../utils/statistics";
 import { SUBPOP_COLOR, SUBPOP_LABEL } from "../../utils/subpopulations";
 import AllOfUs from "../common/AllOfUs";
@@ -433,20 +439,14 @@ export default function ReviewDetail({
                   : "one test"
               }
               meaning={pValueMeaning(enrichment.pValue, candidateCount)}
-              tooltip={
-                "How likely a difference at least this large would be if the condition had nothing to do with this allele. Smaller is stronger evidence. " +
-                "The figure underneath corrects for the number of variants searched (Bonferroni)."
-              }
+              tooltip={EVIDENCE_TOOLTIPS.pValue}
             />
             <StatTile
               label="Odds ratio"
               value={enrichment.ci || enrichment.matchedAc > 0 ? formatSig(enrichment.oddsRatio) : "—"}
               note={enrichment.ci ? `95% CI ${formatInterval(enrichment.ci)}` : "no carriers on either side"}
               meaning={oddsRatioMeaning(enrichment)}
-              tooltip={
-                "The odds of an allele being this one in this group, divided by the odds in the rest of the cohort. Above 1 means more common here. " +
-                "The 95% interval underneath is what decides the verdict."
-              }
+              tooltip={EVIDENCE_TOOLTIPS.oddsRatio}
             />
             <StatTile
               label="Matched carriers"
@@ -459,10 +459,7 @@ export default function ReviewDetail({
               }
               note={`${formatInt(matched.homozygotes)} hom · ${formatInt(matched.heterozygotes)} het · ${formatInt(matched.clinvarPlpInTrans)} P/LP in trans`}
               meaning={carriersMeaning(matched, participantCount, describeAlternatives(phenotypes))}
-              tooltip={
-                "P/LP in trans: heterozygotes who also carry a ClinVar pathogenic or likely pathogenic variant on the other copy of the gene. " +
-                "For a recessive condition, they and the homozygotes are the carriers whose genotype could explain their condition."
-              }
+              tooltip={EVIDENCE_TOOLTIPS.carriers}
             />
             <StatTile
               label="Observed vs expected"
@@ -479,10 +476,7 @@ export default function ReviewDetail({
                   : "expected at the cohort-wide rate"
               }
               meaning={observedMeaning(enrichment)}
-              tooltip={
-                "Copies of this allele seen in this group, against how many the cohort-wide frequency predicts for its size. " +
-                "Where shown, the figure underneath adjusts that prediction for the group's ancestry mix; if it's much closer to what was seen, ancestry may explain part of the difference."
-              }
+              tooltip={EVIDENCE_TOOLTIPS.observed}
             />
           </div>
         </section>

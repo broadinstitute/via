@@ -1,5 +1,6 @@
-// The sentences closing each evidence tile in Review: what the result means, in words a
-// non-statistician would use. One short sentence each; the tooltips keep the precise definitions.
+// The words on each evidence tile in Review, apart from its label and figures: the sentence closing
+// it, saying what the result means in words a non-statistician would use, and the tooltip beside
+// its label, for what the tile shows that the sentence doesn't explain.
 
 import type { FilteredVariantWithStats } from "../types/results";
 import { formatInt, formatRatio } from "./format";
@@ -10,6 +11,22 @@ const SIGNIFICANCE = 0.05;
 
 // How far observed and expected can differ before the plain reading stops saying "about as many".
 const NOTABLE_FOLD = 1.5;
+
+/** The tooltip beside each tile's label. */
+export const EVIDENCE_TOOLTIPS = {
+  pValue:
+    "How likely a difference at least this large would be if the condition had nothing to do with this allele. Smaller is stronger evidence. " +
+    "The figure underneath corrects for the number of variants searched (Bonferroni).",
+  oddsRatio:
+    "The odds of an allele being this one in this group, divided by the odds in the rest of the cohort. Above 1 means more common here. " +
+    "The 95% interval underneath is what decides the verdict.",
+  carriers:
+    "P/LP in trans: heterozygotes who also carry a ClinVar pathogenic or likely pathogenic variant on the other copy of the gene. " +
+    "For a recessive condition, they and the homozygotes are the carriers whose genotype could explain their condition.",
+  observed:
+    "Copies of this allele seen in this group, against how many the cohort-wide frequency predicts for its size. " +
+    "Where shown, the figure underneath adjusts that prediction for the group's ancestry mix; if it's much closer to what was seen, ancestry may explain part of the difference.",
+} as const;
 
 export function pValueMeaning(pValue: number, tests: number): string {
   if (Math.min(1, pValue * tests) < SIGNIFICANCE) {
