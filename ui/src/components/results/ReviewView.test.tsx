@@ -250,7 +250,15 @@ describe("ReviewView", () => {
 
     const verdict = screen.getByRole("status");
     expect(verdict).toHaveTextContent("No comparison");
-    expect(verdict).toHaveTextContent("chrY is not supported for phenotype-matched cohorts");
+    expect(verdict).toHaveTextContent("chrY is not supported for phenotype-matched cohorts. Learn more");
+    // Learn more is offered once, at the end of the verdict's sentence.
+    expect(screen.getAllByRole("button", { name: "Learn more" })).toHaveLength(1);
+    expect(within(verdict).getByRole("button", { name: "Learn more" })).toBeInTheDocument();
+    // Head to head keeps the cohort-wide column; one cell stands in for the whole matched one.
+    const headToHead = screen.getByRole("region", { name: /^Head to head/ });
+    const unsupportedCell = within(headToHead).getByText("Not supported on chrY");
+    expect(unsupportedCell).toHaveAttribute("rowspan", "4");
+    expect(within(headToHead).getAllByRole("row").slice(1).map((row) => row.children.length)).toEqual([3, 2, 2, 2]);
     // No evidence section, and none of the matched figures or ancestry shares.
     expect(screen.queryByText("Fisher's exact p")).not.toBeInTheDocument();
     expect(screen.queryByText(/% \(\d+\)/)).not.toBeInTheDocument();
