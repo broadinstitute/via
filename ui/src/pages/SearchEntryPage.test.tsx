@@ -77,7 +77,7 @@ describe("SearchEntryPage", () => {
     expect(title.parentElement).toHaveTextContent(/^All of Us Variant InterpretationBeta$/);
     // The hero positions; the instructions are the steps' own lines.
     expect(screen.getByText(/Enter the variants you're interpreting/)).toBeInTheDocument();
-    expect(screen.getByText(/among participants recorded with any of up to three conditions/)).toBeInTheDocument();
+    expect(screen.getByText(/among participants recorded with any of up to 3 conditions/)).toBeInTheDocument();
   });
 
   it("shows the phenotype step open from the start, as the condition combobox", () => {
