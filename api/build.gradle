@@ -21,7 +21,7 @@ repositories {
 }
 
 dependencies {
-  implementation platform('com.google.cloud:libraries-bom:26.94.0')
+  implementation platform('com.google.cloud:libraries-bom:26.95.0')
 
   implementation 'org.springframework.boot:spring-boot-starter-web'
   implementation 'org.springframework.boot:spring-boot-starter-validation'
