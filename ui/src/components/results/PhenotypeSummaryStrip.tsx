@@ -17,6 +17,9 @@ import BreakdownBar from "./BreakdownBar";
 import CopyButton from "./CopyButton";
 import ViewSwitcher, { type ResultsView } from "./ViewSwitcher";
 
+/** How many conditions the list shows before "View all" folds the rest away. */
+export const CONDITIONS_SHOWN = 3;
+
 const NO_TERM_NOTE = "No term in the Human Phenotype Ontology has this condition's name, or a name its words contain.";
 
 /**
@@ -166,6 +169,29 @@ const styles = {
   },
   conditionRow: {
     display: "contents",
+  },
+  // The list and, under it, the button that unfolds or folds the rest.
+  conditionListWrap: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: 6,
+    minWidth: 0,
+    width: "100%",
+  },
+  showMore: {
+    margin: "0 -4px",
+    padding: "2px 4px",
+    border: "none",
+    borderRadius: 4,
+    background: "none",
+    color: colors.textAccent,
+    fontSize: 12,
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  showMoreHover: {
+    textDecoration: "underline",
   },
   // A condition in the list: its name, then its HPO line, stacked like the one-condition layout.
   conditionRowText: {
@@ -337,6 +363,9 @@ export default function PhenotypeSummaryStrip({
   loading = false,
 }: PhenotypeSummaryStripProps) {
   const [activeTab, setActiveTab] = useState<BreakdownTab>("ancestry");
+  const [showAllConditions, setShowAllConditions] = useState(false);
+  const { hovered: showMoreHovered, hoverProps: showMoreHoverProps } = useHover();
+  const conditionListId = useId();
   const switcher = (
     <ViewSwitcher
       value={view}
@@ -445,21 +474,39 @@ export default function PhenotypeSummaryStrip({
         </div>
         <div style={styles.blockContent}>
           {concepts.length > 1 ? (
-            <ul style={styles.conditionList} aria-label="Conditions, any of, with participants matched by each">
-              {concepts.map((concept) => (
-                <li key={concept.conceptId} style={styles.conditionRow}>
-                  <span style={styles.conditionRowText}>
-                    <span style={styles.conditionRowName} title={concept.name}>
-                      {concept.name}
+            <div style={styles.conditionListWrap}>
+              <ul
+                id={conditionListId}
+                style={styles.conditionList}
+                aria-label="Conditions, any of, with participants matched by each"
+              >
+                {(showAllConditions ? concepts : concepts.slice(0, CONDITIONS_SHOWN)).map((concept) => (
+                  <li key={concept.conceptId} style={styles.conditionRow}>
+                    <span style={styles.conditionRowText}>
+                      <span style={styles.conditionRowName} title={concept.name}>
+                        {concept.name}
+                      </span>
+                      <HpoLine hpo={concept.hpo} />
                     </span>
-                    <HpoLine hpo={concept.hpo} />
-                  </span>
-                  <span style={styles.conditionCount} aria-label={`${formatInt(concept.participantCount)} participants`}>
-                    {formatInt(concept.participantCount)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                    <span style={styles.conditionCount} aria-label={`${formatInt(concept.participantCount)} participants`}>
+                      {formatInt(concept.participantCount)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {concepts.length > CONDITIONS_SHOWN && (
+                <button
+                  type="button"
+                  style={{ ...styles.showMore, ...(showMoreHovered ? styles.showMoreHover : undefined) }}
+                  aria-expanded={showAllConditions}
+                  aria-controls={conditionListId}
+                  onClick={() => setShowAllConditions((shown) => !shown)}
+                  {...showMoreHoverProps}
+                >
+                  {showAllConditions ? "Show fewer" : `View all (${concepts.length - CONDITIONS_SHOWN} more)`}
+                </button>
+              )}
+            </div>
           ) : concepts.length === 1 ? (
             <div style={styles.conditionText}>
               <span style={styles.conditionName} title={concepts[0].name}>
