@@ -415,7 +415,18 @@ describe("TopBar", () => {
   describe("at narrow width", () => {
     const matchMedia = window.matchMedia;
     beforeEach(() => {
-      window.matchMedia = ((query: string) => ({ ...matchMedia(query), matches: true })) as typeof window.matchMedia;
+      // A whole MediaQueryList, not a spread of the real one: jsdom's keeps its methods on the
+      // prototype, which a spread leaves behind.
+      window.matchMedia = ((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })) as typeof window.matchMedia;
     });
     afterEach(() => {
       window.matchMedia = matchMedia;
