@@ -132,16 +132,23 @@ describe("ReviewView", () => {
       "6 alleles observed among participants with Familial hypercholesterolemia, 0.23 expected at the cohort-wide rate: more than chance can explain.",
     );
 
-    // Four tiles: p with its Bonferroni figure, the odds ratio with its interval, observed vs
-    // expected with the ancestry-adjusted expectation, and carriers.
+    // Four tiles: p with its Bonferroni figure, the odds ratio with its interval, carriers, and
+    // observed vs expected with the ancestry-adjusted expectation.
     const evidence = screen.getByRole("region", { name: /^Evidence/ });
     // Two tests, not three: the variant with no comparison ran none, so it doesn't count.
     expect(evidence).toHaveTextContent("< 0.001< 0.001 after Bonferroni, 2 tests");
     expect(evidence).toHaveTextContent("3395% CI 11 – 86");
     expect(evidence).toHaveTextContent("6 vs 0.231.0 expected adjusting for ancestry");
     expect(evidence).toHaveTextContent("6 of 1000 hom · 6 het · 1 P/LP in trans");
-    // The section title and each of the four tiles explain themselves.
-    expect(within(evidence).getAllByRole("button", { name: "More information" })).toHaveLength(5);
+    // Each tile closes with what its result means, in plain words.
+    expect(within(evidence).getAllByRole("paragraph").map((p) => p.textContent)).toEqual([
+      "This difference is unlikely to be due to chance, even after correcting for the 2 variants searched.",
+      "This allele is more common in this group than in the rest of the cohort.",
+      "Of 100 people with Familial hypercholesterolemia, 6 were carriers of this allele.",
+      "This group carries about 26× the expected number of copies for its size.",
+    ]);
+    // Each of the four tiles explains itself; the section title doesn't need to.
+    expect(within(evidence).getAllByRole("button", { name: "More information" })).toHaveLength(4);
 
     // The variant leads the header on its own; gene, consequence and protein change are facts on the right.
     const header = screen.getAllByText("2-122517541-C-G").map((el) => el.closest("header")).find(Boolean)!;
