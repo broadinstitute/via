@@ -1,0 +1,22 @@
+[
+  {
+    "mode": "NULLABLE",
+    "name": "vid",
+    "type": "STRING"
+  },
+  {
+    "mode": "REPEATED",
+    "name": "het_ids",
+    "type": "INTEGER"
+  },
+  {
+    "mode": "REPEATED",
+    "name": "hom_ids",
+    "type": "INTEGER"
+  },
+  {
+    "mode": "REPEATED",
+    "name": "hemi_ids",
+    "type": "INTEGER"
+  }
+]

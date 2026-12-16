@@ -27,6 +27,27 @@ GNOMAD_AN = {"nfe": 67_950, "afr": 41_528, "amr": 15_292, "asj": 3_470,
              "eas": 5_152, "fin": 10_578, "sas": 4_810, "oth": 2_114}
 
 ANCESTRY_LABELS = ["EUR", "AFR", "AMR", "OTH", "EAS", "SAS", "MID"]
+
+# The mock genotype callset: every participant with person_id up to this number is in it. The
+# VAT's whole-callset AN is about 490,000, which is twice this. See generate_vid_to_participant_mapping_base_synthetic.py.
+CALLSET_SIZE = 245_000
+
+# GRCh38 pseudoautosomal regions of chrX, where males are diploid like everyone else.
+CHRX_PAR_REGIONS = [(10_001, 2_781_479), (155_701_383, 156_030_895)]
+
+
+def is_male(person_id: int) -> bool:
+    """
+    A participant's sex, as far as the mock genotype data needs it: who is hemizygous on chrX and chrY. Even
+    person_ids are male. The mock `cohort_an` function (sql/cohort_an.sql) uses the same rule.
+    """
+    return person_id % 2 == 0
+
+
+def haploid_in_males(contig: str, position: int) -> bool:
+    """Whether males carry one copy here: chrX outside the pseudoautosomal regions."""
+    return contig in ("chrX", "X") and not any(lo <= position <= hi for lo, hi in CHRX_PAR_REGIONS)
+
 AGE_LABELS = ["18–29", "30–39", "40–49", "50–59", "60–69", "70+"]
 
 # ClinVar review status -> gold stars.

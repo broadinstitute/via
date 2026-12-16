@@ -12,7 +12,7 @@ data/synthetic/
   tables/       generated NDJSON, one JSON object per line, ready for `bq load`
 ```
 
-There are currently two synthetic datasets, with generators for each:
+There are currently three synthetic datasets, with generators for each:
 
 ## Variant Annotation Table (VAT)
 
@@ -172,6 +172,70 @@ anything that has drifted since -- a reclassified ClinVar record, new gnomAD cou
 network access, and takes a few minutes: ClinVar allows 3 requests a second (10 with
 `NCBI_API_KEY` set) and gnomAD about one.
 
+## Genotypes: carriers and AN
+
+Phenotype-matched allele counts are computed the way the real data will be, following
+[`COHORT_AN.md`](https://github.com/broadinstitute/gatk/blob/ab7b7e9fc675647f1bd071724952226128171296/scripts/variantstore/docs/aou/COHORT_AN.md)
+in the GATK repo's variantstore docs: AC and the zygosity counts from a variant-to-participant
+mapping table, AN from two BigQuery functions. Here those are mock; the real ones are named by the
+app's config (project, dataset, function prefix and participant mapping), so cutting over is a
+configuration change.
+
+| What | Real or mock | Files |
+|---|---|---|
+| `vid_to_participant_mapping_base` table (AC and zygosity) | mock of a real table | `schemas/vid_to_participant_mapping_base_schema.json`, `tables/synthetic_vid_to_participant_mapping_base.ndjson` (933 rows) |
+| `<prefix>_lookup_locations` and `<prefix>_cohort_an` functions (AN) | mock of real functions | `sql/lookup_locations.sql`, `sql/cohort_an.sql` |
+| `cohort_an_no_calls` table | **mock only: has no real counterpart** | `schemas/cohort_an_no_calls_schema.json`, `tables/synthetic_cohort_an_no_calls.ndjson` (1,059 rows) |
+| Generator for both tables | | `generators/generate_vid_to_participant_mapping_base_synthetic.py` |
+
+`vid_to_participant_mapping_base` has one row per variant with carriers: `vid` and three arrays of
+`person_id`, `het_ids`, `hom_ids` and `hemi_ids` (males on chrX outside the pseudoautosomal
+regions, and on chrY). A person is in at most one. It holds carriers only, so it says nothing about AN. For a
+cohort, AC is the cohort members in `het_ids`, plus twice those in `hom_ids`, plus those in
+`hemi_ids`.
+
+AN comes from `<prefix>_cohort_an(sample_names, vids, locations)`, with
+`<prefix>_lookup_locations(vids)` supplying `locations`; `load_bq.sh` creates both under the prefix
+in `$FUNCTION_PREFIX` (default `synthetic`). As in the real functions, `cohort_an` returns one row
+per VID with `cohort_size` (how many of the sample names are in the callset), and `an`, the called
+alleles in the cohort at the site. A participant with a call adds 2, or 1 for a male on chrX outside
+the PAR regions; on chrY a male adds 1 and a female nothing; a no-call adds nothing. `an` is 0 if
+nobody has a call and NULL for a VID outside `locations`.
+
+**Why there is a `cohort_an_no_calls` table.** The real `cohort_an` can tell who has no call at a
+site from the callset's own data, and leaves them out of AN. That is why a cohort's AN can be
+below twice its size. The mock has no callset, only functions written in SQL, so it needs
+somewhere to look up who has no call where. That is this table, `vid` plus an array of
+`person_ids` with no call there, drawn at about 0.4% of participants per site by the generator
+(never a carrier). Without it, the mock's AN would always be exactly two per cohort member (one
+for males on haploid regions), and the app would never see an AN that is lower. **Nothing in the
+app reads it, and the real data has nothing like it,** so it goes away at cut-over, along with
+the mock functions.
+
+The mock callset is every participant with `person_id` up to 245,000 (`CALLSET_SIZE` in
+`use_cases/common.py`), twice what the VAT's whole-callset AN of about 490,000 implies. All our
+synthetic participants are in it and are a tiny slice of it. **That size is an estimate;** change it
+when the real number is known. Even `person_id`s are male (`is_male`), which is the only place sex
+enters.
+
+```
+python3 data/synthetic/generators/generate_vid_to_participant_mapping_base_synthetic.py
+```
+
+Run after the VAT and condition lookup generators, with the same `--seed`.
+
+- Only variants in the VAT get a row, and only if someone carries them. **chrY is included even
+  though the app doesn't support it,** because the underlying data exists. Only males carry
+  (hemizygous) and only males have a call there. That is an assumption about the real function,
+  and the chrY pseudoautosomal regions aren't modeled.
+- A use case variant with `matched` counts has exactly those carrier and homozygote counts among its
+  use case's participants (checked before writing), so a search for the use case's condition
+  reproduces them. Everyone else is drawn at Hardy-Weinberg from the variant's All of Us
+  frequency, so a search over any other condition sees a random slice of the biobank, with no
+  built-in enrichment. Only participants with a call at a variant can carry it.
+- Matched counts can never exceed the VAT's whole-callset ones, since the mapping table only
+  covers the participants we generate.
+
 ## Regenerating and loading
 
 From the repo root:
@@ -179,11 +243,12 @@ From the repo root:
 ```
 python3 data/synthetic/generators/generate_vat_synthetic.py
 python3 data/synthetic/generators/generate_condition_lookup_tables_synthetic.py
+python3 data/synthetic/generators/generate_vid_to_participant_mapping_base_synthetic.py
 python3 data/synthetic/generators/generate_use_case_fixtures.py
 data/synthetic/load_bq.sh                       # aou-via-dev:foxtrot_synthetic, VAT into v3
 ```
 
 `load_bq.sh [project:dataset] [vat_table]` replaces each table with `bq load --replace`, using
-the schemas here. It needs gcloud credentials that can write to the dataset. The API reads the
+the schemas here, and recreates the mock `cohort_an` functions. It needs gcloud credentials that can write to the dataset. The API reads the
 VAT table named by `VAT_TABLE_ID` (default `v3`), so set it to the table you loaded.
 
